@@ -3,12 +3,14 @@ import { ShoppingBag, Menu, X } from 'lucide-react';
 import {
   AppState,
   CartItem,
+  ClockMode,
   CollectiveOffer,
   FulfilmentMethod,
   MenuItem,
   Order,
   OrderStatus,
   PaymentMethodDemo,
+  RewardCredit,
   RoleMode,
   StudentProfile,
   StudentTab,
@@ -17,7 +19,17 @@ import {
 } from './types';
 import { INITIAL_TIMETABLE } from './data/seedData';
 import { loadAppState, resetAppState, saveAppState } from './services/storage';
-import { getNextBreakSummary, getTodayWeekday } from './utils/breakSchedule';
+import {
+  getNextBreakSummary,
+  getRealMinutesFromMidnight,
+  getTodayWeekday,
+} from './utils/breakSchedule';
+import { generateEntityId, generateOrderId } from './utils/idGenerator';
+import { findMatchingEligibleOffer } from './utils/collectiveEngine';
+import {
+  consumeWalletCredits,
+  getTotalAvailableWalletBalance,
+} from './utils/walletCredits';
 import { StudentHome } from './components/student/StudentHome';
 import { SmartBreaksView } from './components/student/SmartBreaksView';
 import { SmartPickView } from './components/student/SmartPickView';
@@ -44,11 +56,14 @@ export default function App() {
   const [state, setState] = useState<AppState>(() => loadAppState());
   const [roleMode, setRoleMode] = useState<RoleMode>('student');
   const [studentTab, setStudentTab] = useState<StudentTab>('home');
-  const [activeDay, setActiveDay] = useState<Weekday>(() => getTodayWeekday());
+  const [activeDay, setActiveDay] = useState<Weekday>(() =>
+    state.clockMode === 'demo' ? state.demoDay : getTodayWeekday()
+  );
   const [cartOpen, setCartOpen] = useState(false);
   const [openCafeId, setOpenCafeId] = useState<string | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [liveSecondsOffset, setLiveSecondsOffset] = useState(0);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // Persist every state change
@@ -56,22 +71,27 @@ export default function App() {
     saveAppState(state);
   }, [state]);
 
-  // Dynamic live countdown ticker (1-second resolution)
+  // Unified live clock ticker (handles simulated demo clock, real-time clock, and relative timestamp refresh)
   useEffect(() => {
     const interval = setInterval(() => {
-      setLiveSecondsOffset((prev) => {
-        if (prev >= 59) {
-          setState((s) => ({
-            ...s,
-            demoClockMinutesFromMidnight: (s.demoClockMinutesFromMidnight + 1) % 1440,
-          }));
-          return 0;
-        }
-        return prev + 1;
-      });
+      setNowMs(Date.now());
+      if (state.clockMode === 'demo') {
+        setLiveSecondsOffset((prev) => {
+          if (prev >= 59) {
+            setState((s) => ({
+              ...s,
+              demoClockMinutesFromMidnight: (s.demoClockMinutesFromMidnight + 1) % 1440,
+            }));
+            return 0;
+          }
+          return prev + 1;
+        });
+      } else {
+        setLiveSecondsOffset(new Date().getSeconds());
+      }
     }, 1000);
     return () => clearInterval(interval);
-  }, []);
+  }, [state.clockMode]);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -80,20 +100,27 @@ export default function App() {
     }, 3000);
   };
 
+  const effectiveDay: Weekday =
+    state.clockMode === 'demo' ? state.demoDay : getTodayWeekday(new Date(nowMs));
+  const effectiveMinutes: number =
+    state.clockMode === 'demo'
+      ? state.demoClockMinutesFromMidnight
+      : getRealMinutesFromMidnight(new Date(nowMs));
+
   const breakSummary = useMemo(
     () =>
       getNextBreakSummary(
         state.timetable,
-        activeDay,
-        state.demoClockMinutesFromMidnight,
+        effectiveDay,
+        effectiveMinutes,
         state.profile.remindersEnabled,
         state.profile.reminderLeadMinutes,
         state.reminderDismissedUntilMinutes
       ),
     [
       state.timetable,
-      activeDay,
-      state.demoClockMinutesFromMidnight,
+      effectiveDay,
+      effectiveMinutes,
       state.profile.remindersEnabled,
       state.profile.reminderLeadMinutes,
       state.reminderDismissedUntilMinutes,
@@ -153,7 +180,7 @@ export default function App() {
     setState((prev) => ({ ...prev, cart: [] }));
   };
 
-  // Order Placement + Collective Progress Update
+  // Order Placement + Strict Collective Eligibility + Multi-Participant Rewards + Partial Wallet Deduction
   const handlePlaceOrder = (payload: {
     fulfilmentMethod: FulfilmentMethod;
     fulfilmentSlot: string;
@@ -165,13 +192,30 @@ export default function App() {
     const cafe = state.cafes.find((c) => c.id === state.cart[0].cafeId);
     if (!cafe) return null;
 
+    const nowIso = new Date().toISOString();
+    const studentId = state.profile.studentDemoId;
     const subtotal = state.cart.reduce((s, i) => s + i.price * i.quantity, 0);
     const deliveryFee = payload.fulfilmentMethod === 'Delivery' ? 5 : 0;
     const taxes = Math.max(2, Math.round(subtotal * 0.05));
 
-    const matchingOffer = state.collectiveOffers.find(
-      (o) => o.cafeId === cafe.id && o.active && !o.completed
+    const orderItems = state.cart.map((c) => ({
+      menuItemId: c.menuItemId,
+      name: c.name,
+      price: c.price,
+      quantity: c.quantity,
+    }));
+
+    // Strict item/category/min-spend eligibility check
+    const matchingOffer = findMatchingEligibleOffer(
+      state.collectiveOffers,
+      cafe.id,
+      orderItems,
+      state.menuItems
     );
+
+    const alreadyRewardedForOffer = matchingOffer
+      ? matchingOffer.rewardedStudentIds.includes(studentId)
+      : false;
 
     let collectiveUnlocked = false;
     let unlockedOfferTitle: string | undefined;
@@ -180,31 +224,39 @@ export default function App() {
     if (matchingOffer && matchingOffer.currentOrders + 1 >= matchingOffer.thresholdOrders) {
       collectiveUnlocked = true;
       unlockedOfferTitle = matchingOffer.title;
-      discountApplied = matchingOffer.rewardAmount;
+      if (!alreadyRewardedForOffer) {
+        discountApplied = matchingOffer.rewardAmount;
+      }
     }
 
-    const availableCredits = state.rewardCredits.filter((r) => !r.redeemed);
-    const availableCreditTotal = availableCredits.reduce((s, r) => s + r.amount, 0);
+    const availableCreditTotal = getTotalAvailableWalletBalance(
+      state.rewardCredits,
+      studentId
+    );
     const walletCreditUsed =
       payload.useWalletCredit && availableCreditTotal > 0
         ? Math.min(availableCreditTotal, Math.max(0, subtotal - discountApplied))
         : 0;
 
     const total = Math.max(0, subtotal + deliveryFee + taxes - discountApplied - walletCreditUsed);
-    const orderId = `SC-${Math.floor(2100 + Math.random() * 7800)}`;
+    const orderId = generateOrderId(
+      'SC',
+      state.orders.map((o) => o.id)
+    );
     const maxPrep = Math.max(...state.cart.map((c) => c.prepMinutes));
+    const travelMinutes =
+      payload.fulfilmentMethod === 'Delivery'
+        ? cafe.estimatedDeliveryMinutes
+        : payload.fulfilmentMethod === 'Pickup'
+        ? cafe.estimatedWalkMinutes
+        : 0;
 
     const newOrder: Order = {
       id: orderId,
       cafeId: cafe.id,
       cafeName: cafe.name,
-      studentDemoId: state.profile.studentDemoId,
-      items: state.cart.map((c) => ({
-        menuItemId: c.menuItemId,
-        name: c.name,
-        price: c.price,
-        quantity: c.quantity,
-      })),
+      studentDemoId: studentId,
+      items: orderItems,
       subtotal,
       deliveryFee,
       taxes,
@@ -215,48 +267,97 @@ export default function App() {
       fulfilmentSlot: payload.fulfilmentSlot,
       paymentMethod: payload.paymentMethod,
       status: 'Order placed',
-      createdAt: 'Just now',
-      estimatedMinutes: maxPrep + (payload.fulfilmentMethod === 'Delivery' ? 4 : 1),
+      createdAt: nowIso,
+      estimatedMinutes: maxPrep + travelMinutes,
       source: 'student',
       collectiveOfferId: matchingOffer?.id,
       collectiveUnlockedOnOrder: collectiveUnlocked,
     };
 
     setState((prev) => {
+      const { updatedCredits } =
+        walletCreditUsed > 0
+          ? consumeWalletCredits(prev.rewardCredits, walletCreditUsed, studentId)
+          : { updatedCredits: prev.rewardCredits };
+
+      const newlyIssuedCredits: RewardCredit[] = [];
+
       const nextOffers = prev.collectiveOffers.map((o) => {
         if (!matchingOffer || o.id !== matchingOffer.id) return o;
         const nextCount = o.currentOrders + 1;
         const reached = nextCount >= o.thresholdOrders;
+        const updatedParticipants = [
+          ...o.eligibleParticipants,
+          {
+            studentDemoId: studentId,
+            orderId,
+            joinedAt: nowIso,
+            rewarded: false,
+          },
+        ];
+
+        if (!reached) {
+          return {
+            ...o,
+            currentOrders: nextCount,
+            eligibleParticipants: updatedParticipants,
+          };
+        }
+
+        // Threshold reached: reward all unique unrewarded eligible participants without duplicates
+        const rewardedSet = new Set(o.rewardedStudentIds);
+        for (const participant of updatedParticipants) {
+          if (rewardedSet.has(participant.studentDemoId)) continue;
+          rewardedSet.add(participant.studentDemoId);
+
+          if (participant.studentDemoId === studentId && discountApplied > 0) {
+            // Instant discount was already applied at checkout for the unlocking student
+            newlyIssuedCredits.push({
+              id: generateEntityId('rew'),
+              offerId: o.id,
+              offerTitle: `${o.title} (Instant Checkout Discount)`,
+              studentDemoId: studentId,
+              amount: o.rewardAmount,
+              remainingAmount: 0,
+              earnedAt: nowIso,
+              redeemed: true,
+            });
+          } else {
+            newlyIssuedCredits.push({
+              id: generateEntityId('rew'),
+              offerId: o.id,
+              offerTitle: o.title,
+              studentDemoId: participant.studentDemoId,
+              amount: o.rewardAmount,
+              remainingAmount: o.rewardAmount,
+              earnedAt: nowIso,
+              redeemed: false,
+            });
+          }
+        }
+
         return {
           ...o,
           currentOrders: nextCount,
-          completed: reached,
-          active: !reached,
+          completed: true,
+          active: false,
+          eligibleParticipants: updatedParticipants.map((p) => ({
+            ...p,
+            rewarded: true,
+          })),
+          rewardedStudentIds: Array.from(rewardedSet),
         };
       });
 
-      const nextCredits = prev.rewardCredits.map((r) =>
-        walletCreditUsed > 0 && !r.redeemed ? { ...r, redeemed: true } : r
-      );
-
-      if (collectiveUnlocked && matchingOffer) {
-        nextCredits.unshift({
-          id: `rew-${Date.now()}`,
-          offerId: matchingOffer.id,
-          offerTitle: matchingOffer.title,
-          amount: matchingOffer.rewardAmount,
-          earnedAt: 'Just now',
-          redeemed: true, // Applied immediately on unlocking order
-        });
-      }
+      const nextCredits = [...newlyIssuedCredits, ...updatedCredits];
 
       const nextNotifs = [
         {
-          id: `notif-ord-${Date.now()}`,
-          title: `Order #${orderId} placed at ${cafe.name}`,
-          message: `Your individual ${payload.fulfilmentMethod.toLowerCase()} order is proceeding without waiting (${payload.fulfilmentSlot}).`,
+          id: generateEntityId('notif-ord'),
+          title: `Order #${orderId} placed at ${cafe.name} (Simulated)`,
+          message: `Your individual ${payload.fulfilmentMethod.toLowerCase()} order is proceeding immediately without waiting (${payload.fulfilmentSlot}).`,
           type: 'order' as const,
-          createdAt: 'Just now',
+          createdAt: nowIso,
           read: false,
           actionTab: 'orders' as StudentTab,
         },
@@ -265,11 +366,11 @@ export default function App() {
 
       if (collectiveUnlocked && matchingOffer) {
         nextNotifs.unshift({
-          id: `notif-col-${Date.now()}`,
-          title: 'Collective goal unlocked!',
-          message: `Your campus reached ${matchingOffer.thresholdOrders}/${matchingOffer.thresholdOrders} orders for ${matchingOffer.title}. ₹${matchingOffer.rewardAmount} reward unlocked.`,
+          id: generateEntityId('notif-col'),
+          title: 'Campus Collective goal unlocked!',
+          message: `Campus reached ${matchingOffer.thresholdOrders}/${matchingOffer.thresholdOrders} eligible orders for ${matchingOffer.title}. All eligible participants received a simulated ₹${matchingOffer.rewardAmount} reward (one per student ID).`,
           type: 'collective' as const,
-          createdAt: 'Just now',
+          createdAt: nowIso,
           read: false,
           actionTab: 'collective' as StudentTab,
         });
@@ -288,7 +389,7 @@ export default function App() {
     return { order: newOrder, collectiveUnlocked, unlockedOfferTitle };
   };
 
-  // Kiosk Order Placement
+  // Kiosk Order Placement (Strict collective eligibility + all-participant rewards)
   const handlePlaceKioskOrder = (
     kioskCart: CartItem[],
     fulfilmentMethod: FulfilmentMethod,
@@ -298,27 +399,42 @@ export default function App() {
     const cafe = state.cafes.find((c) => c.id === kioskCart[0].cafeId);
     if (!cafe) return null;
 
+    const nowIso = new Date().toISOString();
+    const kioskStudentId = 'KIOSK-PERI';
     const subtotal = kioskCart.reduce((s, i) => s + i.price * i.quantity, 0);
     const taxes = Math.max(2, Math.round(subtotal * 0.05));
-    const orderId = `KIO-${Math.floor(3100 + Math.random() * 6800)}`;
-    const maxPrep = Math.max(...kioskCart.map((c) => c.prepMinutes));
-
-    const matchingOffer = state.collectiveOffers.find(
-      (o) => o.cafeId === cafe.id && o.active && !o.completed
+    const orderId = generateOrderId(
+      'KIO',
+      state.orders.map((o) => o.id)
     );
+    const maxPrep = Math.max(...kioskCart.map((c) => c.prepMinutes));
+    const travelMinutes =
+      fulfilmentMethod === 'Pickup' ? cafe.estimatedWalkMinutes : 0;
+
+    const orderItems = kioskCart.map((c) => ({
+      menuItemId: c.menuItemId,
+      name: c.name,
+      price: c.price,
+      quantity: c.quantity,
+    }));
+
+    const matchingOffer = findMatchingEligibleOffer(
+      state.collectiveOffers,
+      cafe.id,
+      orderItems,
+      state.menuItems
+    );
+    const collectiveUnlocked =
+      matchingOffer !== undefined &&
+      matchingOffer.currentOrders + 1 >= matchingOffer.thresholdOrders;
 
     const newOrder: Order = {
       id: orderId,
       kioskReference: orderId,
       cafeId: cafe.id,
       cafeName: cafe.name,
-      studentDemoId: 'KIOSK-PERI',
-      items: kioskCart.map((c) => ({
-        menuItemId: c.menuItemId,
-        name: c.name,
-        price: c.price,
-        quantity: c.quantity,
-      })),
+      studentDemoId: kioskStudentId,
+      items: orderItems,
       subtotal,
       deliveryFee: 0,
       taxes,
@@ -329,22 +445,88 @@ export default function App() {
       fulfilmentSlot: 'Kiosk Instant Pickup',
       paymentMethod,
       status: 'Order placed',
-      createdAt: 'Just now (Kiosk)',
-      estimatedMinutes: maxPrep,
+      createdAt: nowIso,
+      estimatedMinutes: maxPrep + travelMinutes,
       source: 'kiosk',
       collectiveOfferId: matchingOffer?.id,
+      collectiveUnlockedOnOrder: collectiveUnlocked,
     };
 
-    setState((prev) => ({
-      ...prev,
-      orders: [newOrder, ...prev.orders],
-      collectiveOffers: prev.collectiveOffers.map((o) => {
+    setState((prev) => {
+      const newlyIssuedCredits: RewardCredit[] = [];
+
+      const nextOffers = prev.collectiveOffers.map((o) => {
         if (!matchingOffer || o.id !== matchingOffer.id) return o;
         const nextCount = o.currentOrders + 1;
         const reached = nextCount >= o.thresholdOrders;
-        return { ...o, currentOrders: nextCount, completed: reached, active: !reached };
-      }),
-    }));
+        const updatedParticipants = [
+          ...o.eligibleParticipants,
+          {
+            studentDemoId: kioskStudentId,
+            orderId,
+            joinedAt: nowIso,
+            rewarded: false,
+          },
+        ];
+
+        if (!reached) {
+          return {
+            ...o,
+            currentOrders: nextCount,
+            eligibleParticipants: updatedParticipants,
+          };
+        }
+
+        const rewardedSet = new Set(o.rewardedStudentIds);
+        for (const participant of updatedParticipants) {
+          if (rewardedSet.has(participant.studentDemoId)) continue;
+          rewardedSet.add(participant.studentDemoId);
+          newlyIssuedCredits.push({
+            id: generateEntityId('rew'),
+            offerId: o.id,
+            offerTitle: o.title,
+            studentDemoId: participant.studentDemoId,
+            amount: o.rewardAmount,
+            remainingAmount: o.rewardAmount,
+            earnedAt: nowIso,
+            redeemed: false,
+          });
+        }
+
+        return {
+          ...o,
+          currentOrders: nextCount,
+          completed: true,
+          active: false,
+          eligibleParticipants: updatedParticipants.map((p) => ({
+            ...p,
+            rewarded: true,
+          })),
+          rewardedStudentIds: Array.from(rewardedSet),
+        };
+      });
+
+      const nextNotifs = [...prev.notifications];
+      if (collectiveUnlocked && matchingOffer) {
+        nextNotifs.unshift({
+          id: generateEntityId('notif-col'),
+          title: 'Campus Collective goal unlocked!',
+          message: `A campus kiosk order completed ${matchingOffer.thresholdOrders}/${matchingOffer.thresholdOrders} eligible orders for ${matchingOffer.title}. Eligible participants received a simulated ₹${matchingOffer.rewardAmount} reward credit.`,
+          type: 'collective',
+          createdAt: nowIso,
+          read: false,
+          actionTab: 'collective',
+        });
+      }
+
+      return {
+        ...prev,
+        orders: [newOrder, ...prev.orders],
+        collectiveOffers: nextOffers,
+        rewardCredits: [...newlyIssuedCredits, ...prev.rewardCredits],
+        notifications: nextNotifs,
+      };
+    });
 
     return newOrder;
   };
@@ -377,6 +559,7 @@ export default function App() {
 
   // Order Status Progression (Student simulator + Cafe Partner)
   const handleUpdateOrderStatus = (orderId: string, status: OrderStatus) => {
+    const nowIso = new Date().toISOString();
     setState((prev) => {
       const target = prev.orders.find((o) => o.id === orderId);
       return {
@@ -385,11 +568,11 @@ export default function App() {
         notifications: target
           ? [
               {
-                id: `notif-st-${Date.now()}`,
-                title: `Order #${orderId} — ${status}`,
-                message: `${target.cafeName} updated your order status to "${status}".`,
+                id: generateEntityId('notif-st'),
+                title: `Order #${orderId} — ${status} (Simulated)`,
+                message: `${target.cafeName} updated your simulated order status to "${status}".`,
                 type: 'order',
-                createdAt: 'Just now',
+                createdAt: nowIso,
                 read: false,
                 actionTab: 'orders',
               },
@@ -421,7 +604,7 @@ export default function App() {
   const handleAddTimetableSlot = (slot: Omit<TimetableSlot, 'id'>) => {
     setState((prev) => ({
       ...prev,
-      timetable: [...prev.timetable, { ...slot, id: `tt-${Date.now()}` }],
+      timetable: [...prev.timetable, { ...slot, id: generateEntityId('tt') }],
     }));
     showToast(`Added "${slot.label}" to ${slot.day}`);
   };
@@ -454,7 +637,7 @@ export default function App() {
   const handleAddMenuItem = (item: Omit<MenuItem, 'id'>) => {
     setState((prev) => ({
       ...prev,
-      menuItems: [{ ...item, id: `item-${Date.now()}` }, ...prev.menuItems],
+      menuItems: [{ ...item, id: generateEntityId('item') }, ...prev.menuItems],
     }));
     showToast(`Added ${item.name} to menu`);
   };
@@ -476,16 +659,17 @@ export default function App() {
   };
 
   const handleCreateOffer = (offer: Omit<CollectiveOffer, 'id'>) => {
+    const nowIso = new Date().toISOString();
     setState((prev) => ({
       ...prev,
-      collectiveOffers: [{ ...offer, id: `col-${Date.now()}` }, ...prev.collectiveOffers],
+      collectiveOffers: [{ ...offer, id: generateEntityId('col') }, ...prev.collectiveOffers],
       notifications: [
         {
-          id: `notif-new-deal-${Date.now()}`,
+          id: generateEntityId('notif-deal'),
           title: `New Campus Collective: ${offer.title}`,
-          message: `Unlock ₹${offer.rewardAmount} off when ${offer.thresholdOrders} campus orders are placed.`,
+          message: `Eligible items (${offer.itemOrCategory}): unlock ₹${offer.rewardAmount} demo reward when ${offer.thresholdOrders} eligible campus orders are placed.`,
           type: 'deal',
-          createdAt: 'Just now',
+          createdAt: nowIso,
           read: false,
           actionTab: 'collective',
         },
@@ -538,7 +722,7 @@ export default function App() {
       <div className="bg-[#1C1917] text-white px-4 sm:px-6 py-2">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <p className="text-[11px] font-medium text-white/85">
-            DEMO ENVIRONMENT — Sample data and simulated transactions · PERI Campus
+            INDEPENDENT STUDENT CONCEPT PROTOTYPE · Not an officially launched Swiggy product · Simulated demo data (PERI Campus)
           </p>
 
           <div className="flex items-center gap-1 p-0.5 bg-white/10 rounded-lg self-start sm:self-auto">
@@ -678,6 +862,8 @@ export default function App() {
               <StudentHome
                 state={state}
                 breakSummary={breakSummary}
+                effectiveDay={effectiveDay}
+                effectiveMinutes={effectiveMinutes}
                 liveSecondsOffset={liveSecondsOffset}
                 onNavigate={setStudentTab}
                 onAddToCart={handleAddToCart}
@@ -687,7 +873,7 @@ export default function App() {
                 onDismissReminder={() =>
                   setState((prev) => ({
                     ...prev,
-                    reminderDismissedUntilMinutes: prev.demoClockMinutesFromMidnight + 10,
+                    reminderDismissedUntilMinutes: effectiveMinutes + 10,
                   }))
                 }
               />
@@ -697,6 +883,8 @@ export default function App() {
               <SmartBreaksView
                 state={state}
                 activeDay={activeDay}
+                effectiveDay={effectiveDay}
+                effectiveMinutes={effectiveMinutes}
                 onChangeDay={setActiveDay}
                 breakSummary={breakSummary}
                 onAddSlot={handleAddTimetableSlot}
@@ -713,40 +901,67 @@ export default function App() {
                     },
                   }))
                 }
+                onSetClockMode={(mode: ClockMode) => {
+                  setLiveSecondsOffset(mode === 'realtime' ? new Date().getSeconds() : 0);
+                  setState((prev) => ({
+                    ...prev,
+                    clockMode: mode,
+                    reminderDismissedUntilMinutes: null,
+                  }));
+                  if (mode === 'realtime') {
+                    setActiveDay(getTodayWeekday());
+                  } else {
+                    setActiveDay(state.demoDay);
+                  }
+                }}
+                onSetDemoDay={(day: Weekday) => {
+                  setActiveDay(day);
+                  setState((prev) => ({
+                    ...prev,
+                    clockMode: 'demo',
+                    demoDay: day,
+                    reminderDismissedUntilMinutes: null,
+                  }));
+                }}
                 onSetDemoClock={(mins) => {
                   setLiveSecondsOffset(0);
                   setState((prev) => ({
                     ...prev,
+                    clockMode: 'demo',
                     demoClockMinutesFromMidnight: mins,
                     reminderDismissedUntilMinutes: null,
                   }));
                 }}
                 onTriggerDemoReminder={() => {
+                  const nowIso = new Date().toISOString();
                   setLiveSecondsOffset(0);
+                  setActiveDay('Mon');
                   setState((prev) => ({
                     ...prev,
-                    demoClockMinutesFromMidnight: 585, // 9:45 AM (15m before 10:00 AM break)
+                    clockMode: 'demo',
+                    demoDay: 'Mon',
+                    demoClockMinutesFromMidnight: 585, // 9:45 AM (15m before Mon 10:00 AM break)
                     reminderDismissedUntilMinutes: null,
                     profile: { ...prev.profile, remindersEnabled: true },
                     notifications: [
                       {
-                        id: `notif-brk-${Date.now()}`,
+                        id: generateEntityId('notif-brk'),
                         title: 'Your break starts in 15 minutes',
                         message: 'Want to plan your food before your 10:00 AM break begins?',
                         type: 'break',
-                        createdAt: 'Just now',
+                        createdAt: nowIso,
                         read: false,
                         actionTab: 'smartpick',
                       },
                       ...prev.notifications,
                     ],
                   }));
-                  showToast('Break reminder triggered for upcoming 10:00 AM break');
+                  showToast('Break reminder triggered for simulated Monday 9:45 AM (15m before 10:00 AM break)');
                 }}
                 onDismissReminder={() =>
                   setState((prev) => ({
                     ...prev,
-                    reminderDismissedUntilMinutes: prev.demoClockMinutesFromMidnight + 10,
+                    reminderDismissedUntilMinutes: effectiveMinutes + 10,
                   }))
                 }
                 onNavigate={setStudentTab}
@@ -759,11 +974,12 @@ export default function App() {
                 onAddToCart={(item) => handleAddToCart(item)}
                 onUpdateQty={handleUpdateCartQty}
                 onSaveFoodPlan={(item, cafeName, breakLabel) => {
+                  const nowIso = new Date().toISOString();
                   setState((prev) => ({
                     ...prev,
                     scheduledPlans: [
                       {
-                        id: `plan-${Date.now()}`,
+                        id: generateEntityId('plan'),
                         breakLabel,
                         breakTime: breakSummary.upcomingBreak
                           ? `${breakSummary.upcomingBreak.startTime} – ${breakSummary.upcomingBreak.endTime}`
@@ -771,7 +987,7 @@ export default function App() {
                         itemName: item.name,
                         cafeName,
                         price: item.price,
-                        createdAt: 'Saved just now',
+                        createdAt: nowIso,
                       },
                       ...prev.scheduledPlans,
                     ],
@@ -782,7 +998,11 @@ export default function App() {
             )}
 
             {studentTab === 'collective' && (
-              <CampusCollectiveView state={state} onOpenCafe={setOpenCafeId} />
+              <CampusCollectiveView
+                state={state}
+                nowMs={nowMs}
+                onOpenCafe={setOpenCafeId}
+              />
             )}
 
             {studentTab === 'cafes' && (
@@ -809,6 +1029,7 @@ export default function App() {
             {studentTab === 'orders' && (
               <OrdersView
                 state={state}
+                nowMs={nowMs}
                 onAdvanceOrderStatus={handleAdvanceOrderStatus}
                 onReorder={handleReorder}
               />
@@ -817,6 +1038,7 @@ export default function App() {
             {studentTab === 'profile' && (
               <ProfileView
                 state={state}
+                nowMs={nowMs}
                 onUpdateProfile={(profile: StudentProfile) => {
                   setState((prev) => ({ ...prev, profile }));
                   showToast('Student preferences saved');
@@ -836,6 +1058,7 @@ export default function App() {
         ) : (
           <CafePartnerApp
             state={state}
+            nowMs={nowMs}
             onSelectCafe={(cafeId) =>
               setState((prev) => ({ ...prev, selectedCafeIdForPartner: cafeId }))
             }
@@ -853,10 +1076,10 @@ export default function App() {
       <footer className="border-t border-[#E8E5DF] bg-white mt-12">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#78716C]">
           <div>
-            <span className="font-bold text-[#1C1917]">Swiggy Campus</span> · Making Every College Break Count
+            <span className="font-bold text-[#1C1917]">Swiggy Campus</span> · Making Every College Break Count · Independent Student Concept Prototype (Not an officially launched Swiggy product)
           </div>
           <div className="flex flex-wrap items-center gap-4">
-            <span>Prototype for PERI Institute of Technology (Fictional Demo Data)</span>
+            <span>Simulated campus participation, cafe performance, payments, delivery status &amp; rewards (PERI Campus)</span>
             <button
               type="button"
               onClick={handleResetDemo}
@@ -887,8 +1110,10 @@ export default function App() {
         isOpen={cartOpen}
         cart={state.cart}
         cafes={state.cafes}
+        menuItems={state.menuItems}
         collectiveOffers={state.collectiveOffers}
         rewardCredits={state.rewardCredits}
+        studentDemoId={state.profile.studentDemoId}
         onClose={() => setCartOpen(false)}
         onUpdateQty={handleUpdateCartQty}
         onRemoveItem={handleRemoveCartItem}

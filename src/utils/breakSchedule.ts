@@ -25,10 +25,10 @@ export function getGreeting(minutesFromMidnight: number): string {
   return 'Good evening!';
 }
 
-export function getTodayWeekday(): Weekday {
-  const dayIndex = new Date().getDay();
+export function getTodayWeekday(date: Date = new Date()): Weekday {
+  const dayIndex = date.getDay();
   const map: Record<number, Weekday> = {
-    0: 'Mon',
+    0: 'Sun',
     1: 'Mon',
     2: 'Tue',
     3: 'Wed',
@@ -36,7 +36,11 @@ export function getTodayWeekday(): Weekday {
     5: 'Fri',
     6: 'Sat',
   };
-  return map[dayIndex] || 'Mon';
+  return map[dayIndex];
+}
+
+export function getRealMinutesFromMidnight(date: Date = new Date()): number {
+  return date.getHours() * 60 + date.getMinutes();
 }
 
 export interface NextBreakSummary {
@@ -70,9 +74,9 @@ export function getNextBreakSummary(
 
   const breakSlots = daySlots.filter((s) => s.activity === 'Break' || s.activity === 'Lunch');
 
-  // Find next upcoming break (or one just starting within 2 mins)
+  // Only consider breaks remaining today (at or after currentMinutes)
   const upcomingBreak =
-    breakSlots.find((b) => timeToMinutes(b.startTime) >= currentMinutes) || breakSlots[0] || null;
+    breakSlots.find((b) => timeToMinutes(b.startTime) >= currentMinutes) || null;
 
   if (!upcomingBreak) {
     return {
@@ -87,11 +91,8 @@ export function getNextBreakSummary(
 
   const breakStart = timeToMinutes(upcomingBreak.startTime);
   const breakEnd = timeToMinutes(upcomingBreak.endTime);
-  const breakDurationMinutes = Math.max(10, breakEnd - breakStart);
-  const minutesUntilBreak =
-    breakStart >= currentMinutes
-      ? breakStart - currentMinutes
-      : 1440 - currentMinutes + breakStart;
+  const breakDurationMinutes = Math.max(5, breakEnd - breakStart);
+  const minutesUntilBreak = breakStart - currentMinutes;
 
   const nextClassAfterBreak =
     daySlots.find(

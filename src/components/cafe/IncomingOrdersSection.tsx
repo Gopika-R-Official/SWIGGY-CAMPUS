@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import { Check, X, ChefHat, PackageCheck, CheckCircle2 } from 'lucide-react';
 import { Order, OrderStatus } from '../../types';
+import { formatRelativeTimestamp } from '../../utils/timeFormat';
 
 interface IncomingOrdersSectionProps {
   cafeId: string;
   cafeName: string;
   orders: Order[];
+  nowMs?: number;
   onUpdateOrderStatus: (orderId: string, status: OrderStatus) => void;
 }
 
@@ -13,6 +15,7 @@ export const IncomingOrdersSection: React.FC<IncomingOrdersSectionProps> = ({
   cafeId,
   cafeName,
   orders,
+  nowMs,
   onUpdateOrderStatus,
 }) => {
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'completed'>('all');
@@ -30,7 +33,7 @@ export const IncomingOrdersSection: React.FC<IncomingOrdersSectionProps> = ({
         <div>
           <h2 className="text-xl font-bold text-[#1C1917]">Incoming Orders — {cafeName}</h2>
           <p className="text-xs text-[#57534E]">
-            Student identities are anonymised (e.g., STU-4082). Status updates sync immediately to Student My Orders.
+            Student identities are anonymised (e.g., STU-4082). Simulated delivery &amp; pickup status updates sync to Student My Orders.
           </p>
         </div>
 
@@ -100,7 +103,7 @@ export const IncomingOrdersSection: React.FC<IncomingOrdersSectionProps> = ({
                       {order.studentDemoId}
                     </td>
                     <td className="py-3.5 px-4 text-[#57534E] whitespace-nowrap">
-                      {order.createdAt}
+                      {formatRelativeTimestamp(order.createdAt, nowMs)}
                     </td>
                     <td className="py-3.5 px-4 text-[#1C1917] whitespace-nowrap">
                       {order.fulfilmentMethod}

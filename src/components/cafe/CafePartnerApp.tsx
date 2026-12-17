@@ -21,6 +21,7 @@ import { ManageOffersSection } from './ManageOffersSection';
 
 interface CafePartnerAppProps {
   state: AppState;
+  nowMs: number;
   onSelectCafe: (cafeId: string) => void;
   onUpdateOrderStatus: (orderId: string, status: OrderStatus) => void;
   onAddMenuItem: (item: Omit<MenuItem, 'id'>) => void;
@@ -41,6 +42,7 @@ const CAFE_NAV: Array<{ key: CafeTab; label: string; icon: React.ComponentType<{
 
 export const CafePartnerApp: React.FC<CafePartnerAppProps> = ({
   state,
+  nowMs,
   onSelectCafe,
   onUpdateOrderStatus,
   onAddMenuItem,
@@ -132,9 +134,9 @@ export const CafePartnerApp: React.FC<CafePartnerAppProps> = ({
         </div>
 
         <div className="bg-white border border-[#E8E5DF] rounded-2xl p-4 text-xs text-[#57534E] space-y-1">
-          <p className="font-bold text-[#1C1917]">Sample Partner Telemetry</p>
+          <p className="font-bold text-[#1C1917]">Simulated Partner Telemetry</p>
           <p>
-            All metrics combine simulated campus baseline figures with live orders you place in Student or Kiosk mode.
+            Independent student concept prototype. All cafe performance metrics, campus participation, and payouts are simulated demo figures combined with your session orders.
           </p>
         </div>
       </aside>
@@ -146,12 +148,12 @@ export const CafePartnerApp: React.FC<CafePartnerAppProps> = ({
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
               <div>
                 <p className="text-xs font-medium text-[#FC8019]">
-                  Cafe Partner Dashboard · SAMPLE DEMO DATA
+                  Cafe Partner Dashboard · SIMULATED DEMO PERFORMANCE DATA
                 </p>
                 <h1 className="text-2xl font-bold text-[#1C1917] mt-0.5">
                   {activeTab === 'overview'
-                    ? `${selectedCafe.name} — Partner Overview`
-                    : `${selectedCafe.name} — Performance Summary`}
+                    ? `${selectedCafe.name} — Partner Overview (Demo)`
+                    : `${selectedCafe.name} — Simulated Performance Summary`}
                 </h1>
               </div>
               <span className="text-xs text-[#78716C]">{selectedCafe.campusLocation}</span>
@@ -222,6 +224,7 @@ export const CafePartnerApp: React.FC<CafePartnerAppProps> = ({
               cafeId={selectedCafe.id}
               cafeName={selectedCafe.name}
               orders={state.orders}
+              nowMs={nowMs}
               onUpdateOrderStatus={onUpdateOrderStatus}
             />
 
@@ -243,6 +246,7 @@ export const CafePartnerApp: React.FC<CafePartnerAppProps> = ({
             cafeId={selectedCafe.id}
             cafeName={selectedCafe.name}
             orders={state.orders}
+            nowMs={nowMs}
             onUpdateOrderStatus={onUpdateOrderStatus}
           />
         )}
@@ -266,6 +270,7 @@ export const CafePartnerApp: React.FC<CafePartnerAppProps> = ({
           <ManageOffersSection
             cafeId={selectedCafe.id}
             cafeName={selectedCafe.name}
+            menuItems={state.menuItems}
             offers={state.collectiveOffers}
             onCreateOffer={onCreateOffer}
             onToggleOfferActive={onToggleOfferActive}

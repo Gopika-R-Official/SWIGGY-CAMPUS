@@ -92,20 +92,36 @@ export const KioskApp: React.FC<KioskAppProps> = ({
   };
 
   const displayedMenu = useMemo(() => {
-    const collectiveCafeIds = new Set(
-      state.collectiveOffers.filter((o) => o.active && !o.completed).map((o) => o.cafeId)
-    );
+    const activeOffers = state.collectiveOffers.filter((o) => o.active && !o.completed);
     return state.menuItems.filter((item) => {
       if (!item.available) return false;
       if (selectedCafe && item.cafeId !== selectedCafe.id) return false;
       if (kioskFilter === 'under70') return item.price <= 70;
-      if (kioskFilter === 'smartpick') return item.price <= 80 && item.prepMinutes <= 9;
+      if (kioskFilter === 'smartpick') {
+        const cafe = cafeMap.get(item.cafeId);
+        const totalMins = item.prepMinutes + (cafe?.estimatedWalkMinutes ?? 3);
+        return item.price <= 80 && totalMins <= 12;
+      }
       if (kioskFilter === 'collective' || kioskFilter === 'deals') {
-        return collectiveCafeIds.has(item.cafeId);
+        return activeOffers.some((offer) => {
+          if (offer.cafeId !== item.cafeId) return false;
+          if (offer.eligibleMenuItemIds && offer.eligibleMenuItemIds.length > 0) {
+            return offer.eligibleMenuItemIds.includes(item.id);
+          }
+          if (offer.eligibleCategories && offer.eligibleCategories.length > 0) {
+            return offer.eligibleCategories.includes(item.category);
+          }
+          return true;
+        });
       }
       return true;
     });
-  }, [state.menuItems, state.collectiveOffers, selectedCafe, kioskFilter]);
+  }, [state.menuItems, state.collectiveOffers, cafeMap, selectedCafe, kioskFilter]);
+
+  const featuredOffer = useMemo(
+    () => state.collectiveOffers.find((o) => o.active && !o.completed) || null,
+    [state.collectiveOffers]
+  );
 
   const cartCount = kioskCart.reduce((sum, i) => sum + i.quantity, 0);
   const cartSubtotal = kioskCart.reduce((sum, i) => sum + i.price * i.quantity, 0);
@@ -153,10 +169,10 @@ export const KioskApp: React.FC<KioskAppProps> = ({
           )}
           <div>
             <p className="text-xs text-[#FC8019] font-semibold">
-              CAMPUS KIOSK MODE · DEMO ENVIRONMENT
+              INDEPENDENT STUDENT CONCEPT PROTOTYPE · SIMULATED KIOSK DEMO
             </p>
             <h1 className="text-xl font-bold tracking-tight">
-              Swiggy Campus — PERI Common Area Kiosk
+              Swiggy Campus — PERI Common Area Kiosk (Not an Official Product)
             </h1>
           </div>
         </div>
@@ -253,18 +269,37 @@ export const KioskApp: React.FC<KioskAppProps> = ({
                 </p>
               </button>
 
-              <button
-                onClick={() => openSection('deals')}
-                className="p-7 bg-[#FFF4EB] border border-[#FC8019]/30 rounded-2xl text-left space-y-2 min-h-[140px] sm:col-span-2"
-              >
-                <p className="text-xs font-bold text-[#FC8019]">TODAY&apos;S CAMPUS DEALS</p>
-                <h3 className="text-xl font-bold text-[#1C1917]">
-                  Campus Bites Veg Roll Collective · 1 order away from ₹10 off
-                </h3>
-                <p className="text-sm text-[#57534E]">
-                  Tap to browse eligible items and get your pickup QR reference.
-                </p>
-              </button>
+              {featuredOffer ? (
+                <button
+                  onClick={() => openSection('deals', cafeMap.get(featuredOffer.cafeId) || null)}
+                  className="p-7 bg-[#FFF4EB] border border-[#FC8019]/30 rounded-2xl text-left space-y-2 min-h-[140px] sm:col-span-2"
+                >
+                  <p className="text-xs font-bold text-[#FC8019]">
+                    SIMULATED CAMPUS DEAL ({featuredOffer.currentOrders}/{featuredOffer.thresholdOrders} ELIGIBLE ORDERS)
+                  </p>
+                  <h3 className="text-xl font-bold text-[#1C1917]">
+                    {featuredOffer.title} ·{' '}
+                    {Math.max(0, featuredOffer.thresholdOrders - featuredOffer.currentOrders)} order(s) away from ₹
+                    {featuredOffer.rewardAmount} reward
+                  </h3>
+                  <p className="text-sm text-[#57534E]">
+                    Eligible: {featuredOffer.itemOrCategory}. Tap to browse qualifying items and get your simulated pickup QR reference.
+                  </p>
+                </button>
+              ) : (
+                <button
+                  onClick={() => openSection('all')}
+                  className="p-7 bg-[#F0FDF4] border border-[#15803D]/25 rounded-2xl text-left space-y-2 min-h-[140px] sm:col-span-2"
+                >
+                  <p className="text-xs font-bold text-[#15803D]">CAMPUS COLLECTIVE REWARDS UNLOCKED</p>
+                  <h3 className="text-xl font-bold text-[#1C1917]">
+                    All active collective goals completed — browse all 5 cafes
+                  </h3>
+                  <p className="text-sm text-[#57534E]">
+                    Tap to order fresh campus snacks and meals for quick counter pickup.
+                  </p>
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -314,7 +349,7 @@ export const KioskApp: React.FC<KioskAppProps> = ({
                     <div className="p-5 flex-1 flex flex-col justify-between gap-4">
                       <div>
                         <p className="text-xs font-medium text-[#78716C]">
-                          {cafe?.name} · {item.prepMinutes} mins
+                          {cafe?.name} · {item.prepMinutes}m prep + {cafe?.estimatedWalkMinutes ?? 3}m walk
                         </p>
                         <div className="flex items-center gap-2 mt-1">
                           <VegIndicator isVeg={item.isVeg} />

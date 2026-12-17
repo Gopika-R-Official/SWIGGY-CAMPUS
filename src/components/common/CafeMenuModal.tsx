@@ -74,7 +74,7 @@ export const CafeMenuModal: React.FC<CafeMenuModalProps> = ({
               <span aria-hidden="true">·</span>
               <span className="inline-flex items-center gap-1">
                 <Clock className="w-3.5 h-3.5" />
-                {cafe.prepEstimate}
+                {cafe.prepEstimate} prep · ~{cafe.estimatedWalkMinutes} min walk
               </span>
               <span aria-hidden="true">·</span>
               <span className="inline-flex items-center gap-1">
@@ -102,10 +102,15 @@ export const CafeMenuModal: React.FC<CafeMenuModalProps> = ({
               <Users className="w-5 h-5 text-[#FC8019] shrink-0 mt-0.5" />
               <div>
                 <p className="text-sm font-semibold text-[#1C1917]">
-                  {activeOffer.title} — Unlock ₹{activeOffer.rewardAmount} off at {activeOffer.thresholdOrders} orders
+                  {activeOffer.title} — Unlock ₹{activeOffer.rewardAmount} simulated reward at {activeOffer.thresholdOrders} eligible orders
                 </p>
                 <p className="text-xs text-[#57534E]">
-                  Progress: <span className="font-semibold tabular-nums text-[#1C1917]">{activeOffer.currentOrders}/{activeOffer.thresholdOrders}</span> campus orders · Your order proceeds immediately without waiting
+                  Eligible: <strong className="text-[#1C1917]">{activeOffer.itemOrCategory}</strong>
+                  {activeOffer.minOrderValue ? ` (min ₹${activeOffer.minOrderValue})` : ''} · Progress:{' '}
+                  <span className="font-semibold tabular-nums text-[#1C1917]">
+                    {activeOffer.currentOrders}/{activeOffer.thresholdOrders}
+                  </span>{' '}
+                  · All eligible participants receive the reward without delaying your order
                 </p>
               </div>
             </div>

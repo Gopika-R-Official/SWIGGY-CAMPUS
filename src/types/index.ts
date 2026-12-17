@@ -17,7 +17,7 @@ export type CafeTab =
   | 'offers'
   | 'performance';
 
-export type Weekday = 'Mon' | 'Tue' | 'Wed' | 'Thu' | 'Fri' | 'Sat';
+export type Weekday = 'Mon' | 'Tue' | 'Wed' | 'Thu' | 'Fri' | 'Sat' | 'Sun';
 
 export type SlotActivityType = 'Class' | 'Break' | 'Lunch' | 'Lab';
 
@@ -56,6 +56,8 @@ export interface Cafe {
   rating: number;
   prepEstimate: string;
   minFulfilmentMinutes: number;
+  estimatedWalkMinutes: number;
+  estimatedDeliveryMinutes: number;
   supportsPickup: boolean;
   supportsDelivery: boolean;
   supportsDineIn: boolean;
@@ -66,16 +68,28 @@ export interface Cafe {
 
 export type OfferFundingType = 'Merchant-funded' | 'Co-funded' | 'Promotional incentive';
 
+export interface CollectiveParticipant {
+  studentDemoId: string;
+  orderId: string;
+  joinedAt: string; // ISO timestamp
+  rewarded: boolean;
+}
+
 export interface CollectiveOffer {
   id: string;
   cafeId: string;
   title: string;
   itemOrCategory: string;
+  eligibleMenuItemIds?: string[];
+  eligibleCategories?: FoodCategory[];
+  minOrderValue?: number;
   originalPrice: number;
   offerPrice: number;
   rewardAmount: number;
   thresholdOrders: number;
   currentOrders: number;
+  eligibleParticipants: CollectiveParticipant[];
+  rewardedStudentIds: string[];
   expiresAtLabel: string;
   expiryHoursLeft: number;
   active: boolean;
@@ -133,7 +147,7 @@ export interface Order {
   fulfilmentSlot: string;
   paymentMethod: PaymentMethodDemo;
   status: OrderStatus;
-  createdAt: string;
+  createdAt: string; // ISO timestamp
   estimatedMinutes: number;
   source: 'student' | 'kiosk';
   collectiveOfferId?: string;
@@ -146,7 +160,7 @@ export interface NotificationItem {
   title: string;
   message: string;
   type: 'break' | 'collective' | 'order' | 'deal';
-  createdAt: string;
+  createdAt: string; // ISO timestamp
   read: boolean;
   actionTab?: StudentTab;
 }
@@ -158,15 +172,17 @@ export interface ScheduledFoodPlan {
   itemName: string;
   cafeName: string;
   price: number;
-  createdAt: string;
+  createdAt: string; // ISO timestamp
 }
 
 export interface RewardCredit {
   id: string;
   offerId: string;
   offerTitle: string;
+  studentDemoId: string;
   amount: number;
-  earnedAt: string;
+  remainingAmount: number;
+  earnedAt: string; // ISO timestamp
   redeemed: boolean;
 }
 
@@ -200,8 +216,12 @@ export interface SmartPickRecommendation {
   item: MenuItem;
   cafe: Cafe;
   reason: string;
+  prepMinutes: number;
+  travelMinutes: number;
   estimatedFulfilmentMinutes: number;
 }
+
+export type ClockMode = 'demo' | 'realtime';
 
 export interface AppState {
   profile: StudentProfile;
@@ -215,6 +235,8 @@ export interface AppState {
   scheduledPlans: ScheduledFoodPlan[];
   rewardCredits: RewardCredit[];
   selectedCafeIdForPartner: string;
-  demoClockMinutesFromMidnight: number; // e.g., 585 = 9:45 AM for predictable live break countdown
+  clockMode: ClockMode;
+  demoDay: Weekday;
+  demoClockMinutesFromMidnight: number; // e.g., 585 = 9:45 AM
   reminderDismissedUntilMinutes: number | null;
 }

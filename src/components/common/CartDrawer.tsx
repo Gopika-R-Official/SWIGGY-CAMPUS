@@ -16,10 +16,13 @@ import {
   CartItem,
   CollectiveOffer,
   FulfilmentMethod,
+  MenuItem,
   Order,
   PaymentMethodDemo,
   RewardCredit,
 } from '../../types';
+import { findMatchingEligibleOffer } from '../../utils/collectiveEngine';
+import { getTotalAvailableWalletBalance } from '../../utils/walletCredits';
 import { FoodImage } from './FoodImage';
 import { VegIndicator } from './VegIndicator';
 
@@ -27,8 +30,10 @@ interface CartDrawerProps {
   isOpen: boolean;
   cart: CartItem[];
   cafes: Cafe[];
+  menuItems: MenuItem[];
   collectiveOffers: CollectiveOffer[];
   rewardCredits: RewardCredit[];
+  studentDemoId: string;
   onClose: () => void;
   onUpdateQty: (menuItemId: string, delta: number) => void;
   onRemoveItem: (menuItemId: string) => void;
@@ -46,8 +51,10 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   isOpen,
   cart,
   cafes,
+  menuItems,
   collectiveOffers,
   rewardCredits,
+  studentDemoId,
   onClose,
   onUpdateQty,
   onRemoveItem,
@@ -81,23 +88,47 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const deliveryFee = effectiveMethod === 'Delivery' && cart.length > 0 ? 5 : 0;
   const taxes = cart.length > 0 ? Math.max(2, Math.round(subtotal * 0.05)) : 0;
 
-  const matchingOffer = activeCafe
+  const cafeActiveOffer = activeCafe
     ? collectiveOffers.find((o) => o.cafeId === activeCafe.id && o.active && !o.completed)
     : undefined;
 
-  const willUnlockNow =
-    matchingOffer !== undefined && matchingOffer.currentOrders + 1 >= matchingOffer.thresholdOrders;
-  const collectiveInstantDiscount = willUnlockNow && matchingOffer ? matchingOffer.rewardAmount : 0;
+  const matchingOffer = activeCafe
+    ? findMatchingEligibleOffer(collectiveOffers, activeCafe.id, cart, menuItems)
+    : undefined;
 
-  const availableWalletCredit = rewardCredits
-    .filter((r) => !r.redeemed)
-    .reduce((sum, r) => sum + r.amount, 0);
+  const alreadyRewarded = matchingOffer
+    ? matchingOffer.rewardedStudentIds.includes(studentDemoId)
+    : false;
+
+  const willUnlockNow =
+    matchingOffer !== undefined &&
+    matchingOffer.currentOrders + 1 >= matchingOffer.thresholdOrders;
+  const collectiveInstantDiscount =
+    willUnlockNow && matchingOffer && !alreadyRewarded
+      ? matchingOffer.rewardAmount
+      : 0;
+
+  const availableWalletCredit = getTotalAvailableWalletBalance(rewardCredits, studentDemoId);
   const appliedWalletCredit =
     useWalletCredit && availableWalletCredit > 0
       ? Math.min(availableWalletCredit, Math.max(0, subtotal - collectiveInstantDiscount))
       : 0;
 
-  const finalTotal = Math.max(0, subtotal + deliveryFee + taxes - collectiveInstantDiscount - appliedWalletCredit);
+  const maxPrepMinutes =
+    cart.length > 0 ? Math.max(...cart.map((c) => c.prepMinutes)) : 0;
+  const travelMinutes = activeCafe
+    ? effectiveMethod === 'Delivery'
+      ? activeCafe.estimatedDeliveryMinutes
+      : effectiveMethod === 'Pickup'
+      ? activeCafe.estimatedWalkMinutes
+      : 0
+    : 0;
+  const estimatedTotalMinutes = maxPrepMinutes + travelMinutes;
+
+  const finalTotal = Math.max(
+    0,
+    subtotal + deliveryFee + taxes - collectiveInstantDiscount - appliedWalletCredit
+  );
 
   const handleCheckout = () => {
     const result = onPlaceOrder({
@@ -154,7 +185,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   Order #{confirmedResult.order.id}
                 </h3>
                 <p className="text-sm text-[#57534E] mt-1">
-                  {confirmedResult.order.cafeName} · Est. {confirmedResult.order.estimatedMinutes} mins
+                  {confirmedResult.order.cafeName} · Est. {confirmedResult.order.estimatedMinutes} mins total (Simulated)
                 </p>
               </div>
 
@@ -167,11 +198,11 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                         Collective goal unlocked!
                       </h4>
                       <p className="text-xs text-[#57534E] mt-1 leading-relaxed">
-                        Your campus has unlocked the reward for{' '}
+                        Campus reached the participation threshold for{' '}
                         <span className="font-semibold text-[#1C1917]">
                           {confirmedResult.unlockedOfferTitle}
                         </span>
-                        . Eligible campus orders received the collective discount & demo reward credit!
+                        . All eligible participants received the promised simulated reward (one per student ID).
                       </p>
                     </div>
                   </div>
@@ -315,15 +346,17 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
               </div>
 
               {/* Collective Progress Banner */}
-              {matchingOffer && (
+              {matchingOffer ? (
                 <div className="p-4 rounded-xl bg-[#FFF4EB] border border-[#FC8019]/30 space-y-2">
                   <div className="flex items-start gap-2.5">
                     <Users className="w-4 h-4 text-[#FC8019] shrink-0 mt-0.5" />
                     <div className="text-xs">
                       <p className="font-semibold text-[#1C1917]">
                         {willUnlockNow
-                          ? `Your order unlocks the ${matchingOffer.title}! (₹${matchingOffer.rewardAmount} off applied)`
-                          : `Counts toward ${matchingOffer.title} (${matchingOffer.currentOrders}/${matchingOffer.thresholdOrders} orders)`}
+                          ? alreadyRewarded
+                            ? `Unlocks ${matchingOffer.title}! (Already credited for ${studentDemoId})`
+                            : `Your order unlocks ${matchingOffer.title}! (₹${matchingOffer.rewardAmount} off applied; all eligible participants rewarded)`
+                          : `Eligible for ${matchingOffer.title} (${matchingOffer.currentOrders}/${matchingOffer.thresholdOrders} orders)`}
                       </p>
                       <p className="text-[#57534E] mt-1 leading-relaxed">
                         {matchingOffer.terms} {matchingOffer.fallbackTerms}
@@ -331,7 +364,23 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     </div>
                   </div>
                 </div>
-              )}
+              ) : cafeActiveOffer ? (
+                <div className="p-4 rounded-xl bg-[#FAF9F6] border border-[#E8E5DF] space-y-1 text-xs">
+                  <p className="font-semibold text-[#1C1917]">
+                    Active offer at {activeCafe?.name}: {cafeActiveOffer.title}
+                  </p>
+                  <p className="text-[#57534E] leading-relaxed">
+                    Your current cart does not meet the offer criteria (requires{' '}
+                    <span className="font-semibold text-[#1C1917]">
+                      {cafeActiveOffer.itemOrCategory}
+                    </span>
+                    {cafeActiveOffer.minOrderValue
+                      ? ` · min ₹${cafeActiveOffer.minOrderValue}`
+                      : ''}
+                    ). Your order still proceeds normally.
+                  </p>
+                </div>
+              ) : null}
 
               {/* Fulfilment & Slot */}
               <div className="space-y-3">
@@ -399,25 +448,31 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 </div>
               </div>
 
-              {/* Price Breakdown */}
+              {/* Price & Fulfilment Estimate Breakdown */}
               <div className="p-4 rounded-xl border border-[#E8E5DF] bg-[#FAF9F6] space-y-2 text-xs">
+                <div className="flex justify-between text-[#57534E]">
+                  <span>Est. Fulfilment (Prep {maxPrepMinutes}m + {effectiveMethod === 'Delivery' ? 'Delivery' : 'Walk'} {travelMinutes}m)</span>
+                  <span className="tabular-nums font-medium text-[#1C1917]">
+                    ~{estimatedTotalMinutes} mins total
+                  </span>
+                </div>
                 <div className="flex justify-between text-[#57534E]">
                   <span>Item Subtotal</span>
                   <span className="tabular-nums font-medium text-[#1C1917]">₹{subtotal}</span>
                 </div>
                 <div className="flex justify-between text-[#57534E]">
-                  <span>{effectiveMethod === 'Delivery' ? 'Campus Delivery Fee' : 'Pickup Handling'}</span>
+                  <span>{effectiveMethod === 'Delivery' ? 'Campus Delivery Fee (Demo)' : 'Pickup Handling'}</span>
                   <span className="tabular-nums font-medium text-[#1C1917]">
                     {deliveryFee === 0 ? 'Free' : `₹${deliveryFee}`}
                   </span>
                 </div>
                 <div className="flex justify-between text-[#57534E]">
-                  <span>Platform & GST (Demo 5%)</span>
+                  <span>Platform &amp; GST (Simulated 5%)</span>
                   <span className="tabular-nums font-medium text-[#1C1917]">₹{taxes}</span>
                 </div>
                 {collectiveInstantDiscount > 0 && (
                   <div className="flex justify-between text-[#15803D] font-semibold">
-                    <span>Collective Goal Unlocked Discount</span>
+                    <span>Collective Goal Unlocked Discount (Demo)</span>
                     <span className="tabular-nums">-₹{collectiveInstantDiscount}</span>
                   </div>
                 )}
@@ -430,7 +485,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                         onChange={(e) => setUseWalletCredit(e.target.checked)}
                         className="accent-[#15803D]"
                       />
-                      Apply Demo Reward Credit (₹{availableWalletCredit})
+                      Use Simulated Reward Balance (₹{availableWalletCredit} avail.)
                     </label>
                     <span className="tabular-nums font-semibold text-[#15803D]">
                       {appliedWalletCredit > 0 ? `-₹${appliedWalletCredit}` : '₹0'}
@@ -445,7 +500,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
               <p className="flex items-center gap-1.5 text-[11px] text-[#78716C]">
                 <ShieldCheck className="w-3.5 h-3.5 text-[#15803D] shrink-0" />
-                Demo transaction only. Your order never waits for other students.
+                Simulated demo payment &amp; credits. Unused reward balance stays in your wallet; individual orders proceed immediately.
               </p>
             </div>
           )}

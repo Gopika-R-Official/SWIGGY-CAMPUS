@@ -21,10 +21,10 @@ interface SmartPickViewProps {
 }
 
 const BUDGET_OPTIONS: Array<{ value: BudgetTier; label: string }> = [
-  { value: 'under-50', label: 'Under ₹50' },
-  { value: '50-70', label: '₹50–₹70' },
-  { value: '70-100', label: '₹70–₹100' },
-  { value: '100-150', label: '₹100–₹150' },
+  { value: 'under-50', label: '₹0–₹50' },
+  { value: '50-70', label: 'Above ₹50–₹70' },
+  { value: '70-100', label: 'Above ₹70–₹100' },
+  { value: '100-150', label: 'Above ₹100–₹150' },
 ];
 
 const BREAK_OPTIONS: BreakDurationOption[] = [10, 15, 20, 30, 45];
@@ -200,7 +200,7 @@ export const SmartPickView: React.FC<SmartPickViewProps> = ({
               onClick={() => setFilter({ ...filter, budget: '70-100' })}
               className="px-4 py-2 text-xs font-semibold border border-[#E8E5DF] bg-[#FAF9F6] text-[#1C1917] rounded-lg"
             >
-              Expand budget to ₹70–₹100
+              Try Above ₹70–₹100
             </button>
             <button
               onClick={() => setFilter({ ...filter, preference: 'Anything' })}
@@ -212,14 +212,29 @@ export const SmartPickView: React.FC<SmartPickViewProps> = ({
         </section>
       ) : (
         <>
-          {/* Top 3 Recommendation Categories */}
+          {/* Unique Recommendation Categories */}
           <section className="space-y-4">
-            <div className="flex items-center gap-2">
-              <Sparkles className="w-5 h-5 text-[#FC8019]" />
-              <h2 className="text-xl font-bold text-[#1C1917]">
-                Top 3 Picks for Your Break
-              </h2>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Sparkles className="w-5 h-5 text-[#FC8019]" />
+                <h2 className="text-xl font-bold text-[#1C1917]">
+                  {output.recommendations.length === 3
+                    ? 'Top 3 Unique Picks for Your Break'
+                    : `Top ${output.recommendations.length} Unique ${
+                        output.recommendations.length === 1 ? 'Pick' : 'Picks'
+                      } for Your Break`}
+                </h2>
+              </div>
+              <span className="text-xs text-[#57534E]">
+                Prep + cafe walk time verified ≤ {filter.breakDuration} mins
+              </span>
             </div>
+
+            {output.limitedSelectionNote && (
+              <div className="p-3.5 rounded-xl bg-[#FFF4EB] border border-[#FC8019]/30 text-xs text-[#1C1917]">
+                {output.limitedSelectionNote}
+              </div>
+            )}
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               {output.recommendations.map((rec) => {
@@ -231,13 +246,13 @@ export const SmartPickView: React.FC<SmartPickViewProps> = ({
                     className="bg-white border border-[#E8E5DF] rounded-2xl overflow-hidden flex flex-col justify-between"
                   >
                     <div>
-                      <div className="px-5 py-3 bg-[#FAF9F6] border-b border-[#E8E5DF] flex items-center justify-between">
+                      <div className="px-5 py-3 bg-[#FAF9F6] border-b border-[#E8E5DF] flex items-center justify-between gap-2">
                         <span className="text-xs font-bold text-[#FC8019]">
                           {rec.categoryLabel}
                         </span>
-                        <span className="inline-flex items-center gap-1 text-xs font-medium text-[#57534E] tabular-nums">
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#15803D] tabular-nums">
                           <Clock className="w-3.5 h-3.5" />
-                          {rec.estimatedFulfilmentMinutes} mins total
+                          {rec.estimatedFulfilmentMinutes}m total (fits {filter.breakDuration}m)
                         </span>
                       </div>
 
@@ -263,8 +278,22 @@ export const SmartPickView: React.FC<SmartPickViewProps> = ({
                             </span>
                           </div>
                           <p className="text-xs text-[#78716C] mt-0.5">
-                            {rec.cafe.name} · {rec.item.available ? 'Available now' : 'Unavailable'}
+                            {rec.cafe.name} ({rec.cafe.campusLocation}) · {rec.item.available ? 'Available now' : 'Unavailable'}
                           </p>
+                          <div className="mt-2 grid grid-cols-3 gap-2 p-2 rounded-lg bg-[#FAF9F6] border border-[#E8E5DF] text-[11px] tabular-nums">
+                            <div>
+                              <span className="block text-[#78716C]">Prep</span>
+                              <span className="font-semibold text-[#1C1917]">{rec.prepMinutes} mins</span>
+                            </div>
+                            <div>
+                              <span className="block text-[#78716C]">Est. Walk</span>
+                              <span className="font-semibold text-[#1C1917]">{rec.travelMinutes} mins</span>
+                            </div>
+                            <div>
+                              <span className="block text-[#78716C]">Total</span>
+                              <span className="font-bold text-[#FC8019]">{rec.estimatedFulfilmentMinutes} mins</span>
+                            </div>
+                          </div>
                         </div>
 
                         <p className="text-xs text-[#1C1917] bg-[#FFF4EB]/70 border border-[#FC8019]/20 rounded-xl p-3 leading-relaxed">
@@ -334,7 +363,7 @@ export const SmartPickView: React.FC<SmartPickViewProps> = ({
                 All Matching Options ({output.allMatching.length})
               </h3>
               <div className="bg-white border border-[#E8E5DF] rounded-2xl divide-y divide-[#F2EFE9]">
-                {output.allMatching.map(({ item, cafe, fulfilmentMinutes }) => {
+                {output.allMatching.map(({ item, cafe, prepMinutes, travelMinutes, fulfilmentMinutes }) => {
                   const inCart = getCartItem(item.id);
                   return (
                     <div
@@ -354,8 +383,8 @@ export const SmartPickView: React.FC<SmartPickViewProps> = ({
                               {item.name}
                             </p>
                           </div>
-                          <p className="text-xs text-[#57534E] truncate mt-0.5">
-                            {cafe.name} · {item.category} · Est. {fulfilmentMinutes} mins fulfilment
+                          <p className="text-xs text-[#57534E] truncate mt-0.5 tabular-nums">
+                            {cafe.name} · {item.category} · Prep {prepMinutes}m + Walk {travelMinutes}m = {fulfilmentMinutes}m total
                           </p>
                         </div>
                       </div>

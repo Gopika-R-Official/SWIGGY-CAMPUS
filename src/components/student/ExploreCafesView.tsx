@@ -213,7 +213,7 @@ export const ExploreCafesView: React.FC<ExploreCafesViewProps> = ({
                     <div className="flex flex-wrap items-center gap-2 text-xs text-[#57534E] pt-1">
                       <span className="inline-flex items-center gap-1">
                         <Clock className="w-3.5 h-3.5 text-[#78716C]" />
-                        {cafe.prepEstimate}
+                        {cafe.prepEstimate} prep · ~{cafe.estimatedWalkMinutes}m walk
                       </span>
                       <span aria-hidden="true">·</span>
                       <span>{cafe.priceRange}</span>
@@ -239,7 +239,10 @@ export const ExploreCafesView: React.FC<ExploreCafesViewProps> = ({
                     {activeOffer && (
                       <div className="p-3 rounded-xl bg-[#FFF4EB] border border-[#FC8019]/25 text-xs">
                         <p className="font-semibold text-[#1C1917]">
-                          Collective Deal: Unlock ₹{activeOffer.rewardAmount} off ({activeOffer.currentOrders}/{activeOffer.thresholdOrders} orders)
+                          Simulated Collective: Unlock ₹{activeOffer.rewardAmount} credit ({activeOffer.currentOrders}/{activeOffer.thresholdOrders} eligible orders)
+                        </p>
+                        <p className="text-[#57534E] mt-0.5">
+                          Eligible: {activeOffer.itemOrCategory}
                         </p>
                       </div>
                     )}

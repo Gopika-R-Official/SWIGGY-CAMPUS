@@ -6,9 +6,12 @@ import {
   StudentProfile,
   StudentTab,
 } from '../../types';
+import { getTotalAvailableWalletBalance } from '../../utils/walletCredits';
+import { formatRelativeTimestamp } from '../../utils/timeFormat';
 
 interface ProfileViewProps {
   state: AppState;
+  nowMs: number;
   onUpdateProfile: (profile: StudentProfile) => void;
   onMarkAllNotificationsRead: () => void;
   onNavigate: (tab: StudentTab) => void;
@@ -18,6 +21,7 @@ interface ProfileViewProps {
 
 export const ProfileView: React.FC<ProfileViewProps> = ({
   state,
+  nowMs,
   onUpdateProfile,
   onMarkAllNotificationsRead,
   onNavigate,
@@ -28,9 +32,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [savedFeedback, setSavedFeedback] = useState(false);
 
   const cafeMap = new Map(state.cafes.map((c) => [c.id, c]));
-  const totalWallet = state.rewardCredits
-    .filter((r) => !r.redeemed)
-    .reduce((sum, r) => sum + r.amount, 0);
+  const totalWallet = getTotalAvailableWalletBalance(
+    state.rewardCredits,
+    state.profile.studentDemoId
+  );
+  const studentCreditsCount = state.rewardCredits.filter(
+    (r) => !r.studentDemoId || r.studentDemoId === state.profile.studentDemoId
+  ).length;
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
@@ -136,10 +144,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 }
                 className="w-full px-3.5 py-2.5 text-sm bg-[#FAF9F6] border border-[#E8E5DF] rounded-xl"
               >
-                <option value="under-50">Under ₹50</option>
-                <option value="50-70">₹50–₹70</option>
-                <option value="70-100">₹70–₹100</option>
-                <option value="100-150">₹100–₹150</option>
+                <option value="under-50">₹0–₹50</option>
+                <option value="50-70">Above ₹50–₹70</option>
+                <option value="70-100">Above ₹70–₹100</option>
+                <option value="100-150">Above ₹100–₹150</option>
               </select>
             </div>
           </div>
@@ -180,12 +188,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           {/* Reward Wallet */}
           <div className="bg-white border border-[#E8E5DF] rounded-2xl p-5 flex items-center justify-between">
             <div>
-              <p className="text-xs text-[#78716C]">Collective Rewards Wallet</p>
+              <p className="text-xs text-[#78716C]">Simulated Rewards Wallet</p>
               <p className="text-2xl font-bold text-[#15803D] tabular-nums mt-0.5">
                 ₹{totalWallet}
               </p>
               <p className="text-xs text-[#57534E] mt-0.5">
-                {state.rewardCredits.length} reward credits earned
+                {studentCreditsCount} simulated reward credits
               </p>
             </div>
             <button
@@ -254,7 +262,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 >
                   <div className="flex items-center justify-between gap-2">
                     <p className="font-bold text-[#1C1917]">{notif.title}</p>
-                    <span className="text-[11px] text-[#78716C] shrink-0">{notif.createdAt}</span>
+                    <span className="text-[11px] text-[#78716C] shrink-0">
+                      {formatRelativeTimestamp(notif.createdAt, nowMs)}
+                    </span>
                   </div>
                   <p className="text-[#57534E] leading-relaxed">{notif.message}</p>
                   {notif.actionTab && (

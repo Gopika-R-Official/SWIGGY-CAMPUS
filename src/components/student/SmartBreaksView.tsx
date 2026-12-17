@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import {
   AppState,
+  ClockMode,
   SlotActivityType,
   StudentTab,
   TimetableSlot,
@@ -28,6 +29,8 @@ import {
 interface SmartBreaksViewProps {
   state: AppState;
   activeDay: Weekday;
+  effectiveDay: Weekday;
+  effectiveMinutes: number;
   onChangeDay: (day: Weekday) => void;
   breakSummary: NextBreakSummary;
   onAddSlot: (slot: Omit<TimetableSlot, 'id'>) => void;
@@ -35,18 +38,22 @@ interface SmartBreaksViewProps {
   onDeleteSlot: (slotId: string) => void;
   onRestoreSampleTimetable: () => void;
   onUpdateReminderPrefs: (enabled: boolean, leadMinutes: 10 | 15 | 20) => void;
+  onSetClockMode: (mode: ClockMode) => void;
+  onSetDemoDay: (day: Weekday) => void;
   onSetDemoClock: (minutesFromMidnight: number) => void;
   onTriggerDemoReminder: () => void;
   onDismissReminder: () => void;
   onNavigate: (tab: StudentTab) => void;
 }
 
-const WEEKDAYS: Weekday[] = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const WEEKDAYS: Weekday[] = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const ACTIVITIES: SlotActivityType[] = ['Class', 'Break', 'Lunch', 'Lab'];
 
 export const SmartBreaksView: React.FC<SmartBreaksViewProps> = ({
   state,
   activeDay,
+  effectiveDay,
+  effectiveMinutes,
   onChangeDay,
   breakSummary,
   onAddSlot,
@@ -54,6 +61,8 @@ export const SmartBreaksView: React.FC<SmartBreaksViewProps> = ({
   onDeleteSlot,
   onRestoreSampleTimetable,
   onUpdateReminderPrefs,
+  onSetClockMode,
+  onSetDemoDay,
   onSetDemoClock,
   onTriggerDemoReminder,
   onDismissReminder,
@@ -140,7 +149,11 @@ export const SmartBreaksView: React.FC<SmartBreaksViewProps> = ({
           <div className="flex items-start gap-3">
             <Clock className="w-5 h-5 text-[#FC8019] shrink-0 mt-0.5" />
             <div>
-              <h2 className="text-base font-bold text-[#1C1917]">
+              <p className="text-[11px] font-semibold text-[#9A3412]">
+                {state.clockMode === 'demo' ? 'Simulated Demo Clock' : 'Real-Time Clock'} · {effectiveDay},{' '}
+                {formatMinutes12h(effectiveMinutes)}
+              </p>
+              <h2 className="text-base font-bold text-[#1C1917] mt-0.5">
                 Your break starts in {breakSummary.minutesUntilBreak} minutes. Want to plan your food?
               </h2>
               <p className="text-xs text-[#57534E] mt-1">
@@ -176,36 +189,85 @@ export const SmartBreaksView: React.FC<SmartBreaksViewProps> = ({
             </button>
           </div>
         </div>
-      ) : (
-        <div className="p-4 rounded-xl bg-white border border-[#E8E5DF] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      ) : null}
+
+      {/* Consistent Date & Time Model Controls */}
+      <div className="p-4 rounded-xl bg-white border border-[#E8E5DF] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="space-y-1">
           <p className="text-xs text-[#57534E]">
-            Demo campus clock is set to{' '}
+            Active Schedule Clock:{' '}
             <span className="font-semibold text-[#1C1917] tabular-nums">
-              {formatMinutes12h(state.demoClockMinutesFromMidnight)}
+              {state.clockMode === 'demo' ? 'Simulated Demo' : 'Real-Time System'} · {effectiveDay},{' '}
+              {formatMinutes12h(effectiveMinutes)}
             </span>
-            . Next break:{' '}
+          </p>
+          <p className="text-xs text-[#57534E]">
+            Next break on {effectiveDay}:{' '}
             <span className="font-semibold text-[#1C1917]">
               {breakSummary.upcomingBreak
                 ? `${breakSummary.upcomingBreak.label} at ${formatTime24to12(breakSummary.upcomingBreak.startTime)}`
-                : 'None set'}
+                : `No remaining breaks scheduled for ${effectiveDay}`}
             </span>
           </p>
-          <div className="flex items-center gap-2">
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex items-center p-0.5 bg-[#FAF9F6] border border-[#E8E5DF] rounded-lg">
             <button
-              onClick={() => onSetDemoClock(585)}
-              className="px-3 py-1.5 text-xs font-medium border border-[#E8E5DF] rounded-lg hover:border-[#FC8019]"
+              type="button"
+              onClick={() => onSetClockMode('demo')}
+              className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors ${
+                state.clockMode === 'demo'
+                  ? 'bg-[#1C1917] text-white'
+                  : 'text-[#57534E] hover:text-[#1C1917]'
+              }`}
             >
-              Jump to 9:45 AM (15m pre-break)
+              Simulated Clock
             </button>
             <button
-              onClick={() => onSetDemoClock(705)}
-              className="px-3 py-1.5 text-xs font-medium border border-[#E8E5DF] rounded-lg hover:border-[#FC8019]"
+              type="button"
+              onClick={() => onSetClockMode('realtime')}
+              className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors ${
+                state.clockMode === 'realtime'
+                  ? 'bg-[#1C1917] text-white'
+                  : 'text-[#57534E] hover:text-[#1C1917]'
+              }`}
             >
-              Jump to 11:45 AM (15m pre-lunch)
+              Real-Time Clock
             </button>
           </div>
+
+          {state.clockMode === 'demo' && (
+            <select
+              aria-label="Simulated weekday"
+              value={state.demoDay}
+              onChange={(e) => onSetDemoDay(e.target.value as Weekday)}
+              className="px-2.5 py-1.5 text-xs font-semibold bg-[#FAF9F6] border border-[#E8E5DF] rounded-lg text-[#1C1917]"
+            >
+              {WEEKDAYS.map((d) => (
+                <option key={d} value={d}>
+                  Demo Day: {d}
+                </option>
+              ))}
+            </select>
+          )}
+
+          <button
+            type="button"
+            onClick={() => onSetDemoClock(585)}
+            className="px-3 py-1.5 text-xs font-medium border border-[#E8E5DF] rounded-lg hover:border-[#FC8019]"
+          >
+            9:45 AM (Pre-Break)
+          </button>
+          <button
+            type="button"
+            onClick={() => onSetDemoClock(705)}
+            className="px-3 py-1.5 text-xs font-medium border border-[#E8E5DF] rounded-lg hover:border-[#FC8019]"
+          >
+            11:45 AM (Pre-Lunch)
+          </button>
         </div>
-      )}
+      </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
         {/* Left: Weekly Timetable Editor */}
@@ -215,7 +277,7 @@ export const SmartBreaksView: React.FC<SmartBreaksViewProps> = ({
               <div>
                 <h2 className="text-lg font-bold text-[#1C1917]">Weekly Timetable Editor</h2>
                 <p className="text-xs text-[#57534E]">
-                  Select a weekday to view, edit, or add class and break timings.
+                  Viewing {activeDay} schedule · Reminders track {effectiveDay} under your active clock mode.
                 </p>
               </div>
               <button

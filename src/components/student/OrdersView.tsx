@@ -1,9 +1,11 @@
 import React from 'react';
 import { CheckCircle2, Clock, RotateCcw, ArrowRight } from 'lucide-react';
 import { AppState, Order, OrderStatus } from '../../types';
+import { formatRelativeTimestamp } from '../../utils/timeFormat';
 
 interface OrdersViewProps {
   state: AppState;
+  nowMs: number;
   onAdvanceOrderStatus: (orderId: string) => void;
   onReorder: (order: Order) => void;
 }
@@ -25,6 +27,7 @@ function getStageLabel(status: OrderStatus, method: Order['fulfilmentMethod']): 
 
 export const OrdersView: React.FC<OrdersViewProps> = ({
   state,
+  nowMs,
   onAdvanceOrderStatus,
   onReorder,
 }) => {
@@ -43,7 +46,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
     <div className="space-y-8 pb-12">
       <div className="pt-2">
         <p className="text-xs font-medium text-[#FC8019]">
-          Live Simulated Tracking · Synced with Cafe Partner Dashboard
+          Simulated Delivery &amp; Pickup Status Tracking · Synced with Cafe Partner Demo
         </p>
         <h1 className="text-2xl sm:text-3xl font-bold text-[#1C1917] tracking-tight mt-0.5">
           My Campus Orders
@@ -78,9 +81,11 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                       <div className="flex items-center gap-2 text-xs text-[#78716C]">
                         <span className="font-mono font-semibold text-[#1C1917]">#{order.id}</span>
                         <span aria-hidden="true">·</span>
-                        <span>{order.createdAt}</span>
+                        <span>{formatRelativeTimestamp(order.createdAt, nowMs)}</span>
                         <span aria-hidden="true">·</span>
                         <span>{order.fulfilmentMethod} ({order.fulfilmentSlot})</span>
+                        <span aria-hidden="true">·</span>
+                        <span>Est. {order.estimatedMinutes} mins</span>
                       </div>
                       <h3 className="text-lg font-bold text-[#1C1917] mt-1">
                         {order.cafeName}
@@ -180,7 +185,9 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                     <span className="text-sm font-bold text-[#1C1917] tabular-nums">
                       ₹{order.total}
                     </span>
-                    <span className="text-xs text-[#78716C] ml-2">· {order.createdAt}</span>
+                    <span className="text-xs text-[#78716C] ml-2">
+                      · {formatRelativeTimestamp(order.createdAt, nowMs)}
+                    </span>
                   </div>
                   <button
                     onClick={() => onReorder(order)}

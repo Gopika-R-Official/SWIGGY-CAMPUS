@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Plus, Users } from 'lucide-react';
-import { CollectiveOffer, OfferFundingType } from '../../types';
+import { CollectiveOffer, FoodCategory, MenuItem, OfferFundingType } from '../../types';
 
 interface ManageOffersSectionProps {
   cafeId: string;
   cafeName: string;
+  menuItems: MenuItem[];
   offers: CollectiveOffer[];
   onCreateOffer: (offer: Omit<CollectiveOffer, 'id'>) => void;
   onToggleOfferActive: (offerId: string) => void;
@@ -13,20 +14,37 @@ interface ManageOffersSectionProps {
 export const ManageOffersSection: React.FC<ManageOffersSectionProps> = ({
   cafeId,
   cafeName,
+  menuItems,
   offers,
   onCreateOffer,
   onToggleOfferActive,
 }) => {
   const cafeOffers = offers.filter((o) => o.cafeId === cafeId);
+  const cafeMenuItems = useMemo(
+    () => menuItems.filter((m) => m.cafeId === cafeId),
+    [menuItems, cafeId]
+  );
 
   const [title, setTitle] = useState(`${cafeName} Break Collective`);
-  const [itemOrCategory, setItemOrCategory] = useState('Wraps & Sandwiches');
-  const [originalPrice, setOriginalPrice] = useState(60);
+  const [eligibilityType, setEligibilityType] = useState<'item' | 'category'>('item');
+  const [selectedItemId, setSelectedItemId] = useState<string>(
+    () => cafeMenuItems[0]?.id || ''
+  );
+  const [selectedCategory, setSelectedCategory] = useState<FoodCategory>('Snacks');
+  const [minOrderValue, setMinOrderValue] = useState(0);
+  const [originalPrice, setOriginalPrice] = useState(cafeMenuItems[0]?.price || 60);
   const [rewardAmount, setRewardAmount] = useState(10);
   const [thresholdOrders, setThresholdOrders] = useState(10);
   const [durationHours, setDurationHours] = useState(3);
   const [maxDiscountBudget, setMaxDiscountBudget] = useState(1200);
   const [fundingModel, setFundingModel] = useState<OfferFundingType>('Merchant-funded');
+
+  const activeSelectedItem =
+    cafeMenuItems.find((m) => m.id === selectedItemId) || cafeMenuItems[0];
+  const itemOrCategoryLabel =
+    eligibilityType === 'item' && activeSelectedItem
+      ? activeSelectedItem.name
+      : `${selectedCategory} category`;
 
   const offerPrice = Math.max(10, originalPrice - rewardAmount);
 
@@ -36,20 +54,29 @@ export const ManageOffersSection: React.FC<ManageOffersSectionProps> = ({
     onCreateOffer({
       cafeId,
       title: title.trim(),
-      itemOrCategory: itemOrCategory.trim() || 'Selected Menu Items',
+      itemOrCategory: itemOrCategoryLabel,
+      eligibleMenuItemIds:
+        eligibilityType === 'item' && activeSelectedItem ? [activeSelectedItem.id] : undefined,
+      eligibleCategories:
+        eligibilityType === 'category' ? [selectedCategory] : undefined,
+      minOrderValue: minOrderValue > 0 ? minOrderValue : undefined,
       originalPrice,
       offerPrice,
       rewardAmount,
       thresholdOrders,
       currentOrders: 0,
+      eligibleParticipants: [],
+      rewardedStudentIds: [],
       expiresAtLabel: `Next ${durationHours} hrs (Demo)`,
       expiryHoursLeft: durationHours,
       active: true,
       completed: false,
       maxDiscountBudget,
       fundingModel,
-      terms: `Place an independent order from ${cafeName}. Orders proceed immediately without waiting for other students.`,
-      fallbackTerms: `If ${thresholdOrders} campus orders are not reached before window expiry, standard price (₹${originalPrice}) applies.`,
+      terms: `Order ${itemOrCategoryLabel}${
+        minOrderValue > 0 ? ` (min ₹${minOrderValue})` : ''
+      } from ${cafeName}. Individual orders proceed immediately without waiting. Once ${thresholdOrders} eligible orders are reached, all eligible participants receive a ₹${rewardAmount} simulated reward credit (one per student ID).`,
+      fallbackTerms: `If ${thresholdOrders} eligible orders are not reached before window expiry, no collective reward is issued and standard prices apply.`,
     });
   };
 
@@ -60,7 +87,7 @@ export const ManageOffersSection: React.FC<ManageOffersSectionProps> = ({
           Manage Campus Collective Offers — {cafeName}
         </h2>
         <p className="text-xs text-[#57534E]">
-          Sample/demo offer builder. Funding rules and maximum discount budgets are explicitly disclosed.
+          Simulated demo offer builder. Only orders matching the chosen eligible item or category count toward the threshold.
         </p>
       </div>
 
@@ -70,7 +97,7 @@ export const ManageOffersSection: React.FC<ManageOffersSectionProps> = ({
           onSubmit={handleSubmit}
           className="lg:col-span-7 bg-white border border-[#E8E5DF] rounded-2xl p-6 space-y-4"
         >
-          <h3 className="text-base font-bold text-[#1C1917]">Create Collective Offer</h3>
+          <h3 className="text-base font-bold text-[#1C1917]">Create Collective Offer (Demo)</h3>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="sm:col-span-2">
@@ -86,20 +113,54 @@ export const ManageOffersSection: React.FC<ManageOffersSectionProps> = ({
 
             <div>
               <label className="block text-xs font-semibold text-[#1C1917] mb-1">
-                Item or Menu Category
+                Eligibility Rule Type
               </label>
-              <input
-                type="text"
-                value={itemOrCategory}
-                onChange={(e) => setItemOrCategory(e.target.value)}
+              <select
+                value={eligibilityType}
+                onChange={(e) => setEligibilityType(e.target.value as 'item' | 'category')}
                 className="w-full px-3 py-2 text-xs bg-[#FAF9F6] border border-[#E8E5DF] rounded-lg"
-                required
-              />
+              >
+                <option value="item">Specific Menu Item</option>
+                <option value="category">Menu Category</option>
+              </select>
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-[#1C1917] mb-1">
-                Reward Funding Model
+                {eligibilityType === 'item' ? 'Eligible Menu Item' : 'Eligible Category'}
+              </label>
+              {eligibilityType === 'item' ? (
+                <select
+                  value={activeSelectedItem?.id || ''}
+                  onChange={(e) => {
+                    setSelectedItemId(e.target.value);
+                    const picked = cafeMenuItems.find((m) => m.id === e.target.value);
+                    if (picked) setOriginalPrice(picked.price);
+                  }}
+                  className="w-full px-3 py-2 text-xs bg-[#FAF9F6] border border-[#E8E5DF] rounded-lg"
+                >
+                  {cafeMenuItems.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name} (₹{m.price})
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <select
+                  value={selectedCategory}
+                  onChange={(e) => setSelectedCategory(e.target.value as FoodCategory)}
+                  className="w-full px-3 py-2 text-xs bg-[#FAF9F6] border border-[#E8E5DF] rounded-lg"
+                >
+                  <option value="Snacks">Snacks</option>
+                  <option value="Full meals">Full meals</option>
+                  <option value="Beverages">Beverages</option>
+                </select>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#1C1917] mb-1">
+                Reward Funding Model (Demo)
               </label>
               <select
                 value={fundingModel}
@@ -110,6 +171,20 @@ export const ManageOffersSection: React.FC<ManageOffersSectionProps> = ({
                 <option value="Co-funded">Co-funded (Cafe + Platform)</option>
                 <option value="Promotional incentive">Promotional incentive</option>
               </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#1C1917] mb-1">
+                Min Eligible Spend (₹, 0 = none)
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={200}
+                value={minOrderValue}
+                onChange={(e) => setMinOrderValue(Number(e.target.value))}
+                className="w-full px-3 py-2 text-xs bg-[#FAF9F6] border border-[#E8E5DF] rounded-lg"
+              />
             </div>
 
             <div>
@@ -128,7 +203,7 @@ export const ManageOffersSection: React.FC<ManageOffersSectionProps> = ({
 
             <div>
               <label className="block text-xs font-semibold text-[#1C1917] mb-1">
-                Reward Discount (₹)
+                Reward Credit (₹)
               </label>
               <input
                 type="number"
@@ -156,7 +231,7 @@ export const ManageOffersSection: React.FC<ManageOffersSectionProps> = ({
 
             <div>
               <label className="block text-xs font-semibold text-[#1C1917] mb-1">
-                Duration (Hours) & Max Budget (₹)
+                Duration (Hours) &amp; Max Budget (₹)
               </label>
               <div className="grid grid-cols-2 gap-2">
                 <input
@@ -190,25 +265,26 @@ export const ManageOffersSection: React.FC<ManageOffersSectionProps> = ({
 
         {/* Live Student Preview */}
         <div className="lg:col-span-5 space-y-3">
-          <p className="text-xs font-bold text-[#78716C]">LIVE STUDENT PREVIEW</p>
+          <p className="text-xs font-bold text-[#78716C]">LIVE STUDENT PREVIEW (SIMULATED)</p>
           <div className="bg-white border border-[#E8E5DF] rounded-2xl p-5 space-y-4">
             <div className="flex items-center justify-between text-xs">
               <span className="font-semibold text-[#FC8019]">
-                PERI CAMPUS COLLECTIVE · {cafeName}
+                SIMULATED COLLECTIVE · {cafeName}
               </span>
               <span className="text-[#78716C]">Next {durationHours} hrs</span>
             </div>
             <div>
               <h4 className="text-base font-bold text-[#1C1917]">{title}</h4>
               <p className="text-xs text-[#57534E] mt-1">
-                {itemOrCategory} · Unlock ₹{rewardAmount} off at {thresholdOrders} orders
+                Eligible: {itemOrCategoryLabel}
+                {minOrderValue > 0 ? ` (min ₹${minOrderValue})` : ''} · Unlock ₹{rewardAmount} credit at {thresholdOrders} orders
               </p>
             </div>
             <div className="space-y-1.5">
               <div className="flex justify-between text-xs">
                 <span className="inline-flex items-center gap-1 font-semibold tabular-nums">
                   <Users className="w-3.5 h-3.5 text-[#FC8019]" />
-                  0 / {thresholdOrders} orders
+                  0 / {thresholdOrders} eligible orders
                 </span>
                 <span className="text-[#78716C] tabular-nums">
                   ₹{originalPrice} → ₹{offerPrice}
@@ -240,7 +316,7 @@ export const ManageOffersSection: React.FC<ManageOffersSectionProps> = ({
                 <div>
                   <p className="text-sm font-bold text-[#1C1917]">{offer.title}</p>
                   <p className="text-xs text-[#57534E] tabular-nums">
-                    {offer.currentOrders}/{offer.thresholdOrders} orders · ₹{offer.rewardAmount} reward · {offer.fundingModel} · Cap ₹{offer.maxDiscountBudget}
+                    Eligible: {offer.itemOrCategory} · {offer.currentOrders}/{offer.thresholdOrders} eligible orders · ₹{offer.rewardAmount} reward · {offer.fundingModel} · Cap ₹{offer.maxDiscountBudget}
                   </p>
                 </div>
                 <div className="flex items-center gap-3 shrink-0">

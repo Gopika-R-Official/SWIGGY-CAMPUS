@@ -43,14 +43,14 @@ export const CampusDemandSection: React.FC<CampusDemandSectionProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div>
           <h2 className="text-xl font-bold text-[#1C1917]">
-            Campus Demand Insights — PERI Campus
+            Simulated Campus Demand Insights — PERI Campus
           </h2>
           <p className="text-xs text-[#57534E]">
-            Sample demo analytics + live demo orders · Aggregated campus demand only (zero individual student tracking)
+            Simulated demo analytics + session demo orders · Aggregated campus demand only (no production Swiggy telemetry)
           </p>
         </div>
         <span className="text-xs font-semibold text-[#78716C] self-start sm:self-auto">
-          SAMPLE DEMO DATA
+          SIMULATED DEMO DATA
         </span>
       </div>
 
@@ -60,10 +60,10 @@ export const CampusDemandSection: React.FC<CampusDemandSectionProps> = ({
         <div className="lg:col-span-7 bg-white border border-[#E8E5DF] rounded-2xl p-6 space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="text-base font-bold text-[#1C1917]">
-              Demand by Break Window (Sample + Live)
+              Demand by Break Window (Simulated Baseline + Demo Orders)
             </h3>
             <span className="text-xs text-[#78716C] tabular-nums">
-              {totalCampusOrders} live demo orders logged
+              {totalCampusOrders} demo session orders logged
             </span>
           </div>
 

@@ -18,10 +18,12 @@ import {
   MenuItem,
   Order,
   StudentTab,
+  Weekday,
 } from '../../types';
 import { FOOD_IMAGES } from '../../data/seedData';
 import {
   NextBreakSummary,
+  formatMinutes12h,
   formatTime24to12,
   getGreeting,
 } from '../../utils/breakSchedule';
@@ -31,6 +33,8 @@ import { MenuItemCard } from '../common/MenuItemCard';
 interface StudentHomeProps {
   state: AppState;
   breakSummary: NextBreakSummary;
+  effectiveDay: Weekday;
+  effectiveMinutes: number;
   liveSecondsOffset: number;
   onNavigate: (tab: StudentTab) => void;
   onAddToCart: (item: MenuItem, collectiveOfferId?: string) => void;
@@ -43,6 +47,8 @@ interface StudentHomeProps {
 export const StudentHome: React.FC<StudentHomeProps> = ({
   state,
   breakSummary,
+  effectiveDay,
+  effectiveMinutes,
   liveSecondsOffset,
   onNavigate,
   onAddToCart,
@@ -100,10 +106,12 @@ export const StudentHome: React.FC<StudentHomeProps> = ({
       <section className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pt-2">
         <div>
           <p className="text-xs font-medium text-[#78716C]">
-            {state.profile.campusShortName} · {state.profile.campusName}
+            {state.profile.campusShortName} · {state.profile.campusName} ·{' '}
+            {state.clockMode === 'demo' ? 'Demo Clock' : 'Live Clock'}: {effectiveDay},{' '}
+            {formatMinutes12h(effectiveMinutes)}
           </p>
           <h1 className="text-2xl sm:text-3xl font-bold text-[#1C1917] tracking-tight mt-0.5">
-            {getGreeting(state.demoClockMinutesFromMidnight)} {state.profile.name.split(' ')[0]}
+            {getGreeting(effectiveMinutes)} {state.profile.name.split(' ')[0]}
           </h1>
         </div>
 
@@ -307,9 +315,9 @@ export const StudentHome: React.FC<StudentHomeProps> = ({
           />
           <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent" />
           <div className="absolute bottom-5 left-5 right-5 text-white">
-            <p className="text-xs text-white/85">Making Every College Break Count</p>
+            <p className="text-xs text-white/85">Making Every College Break Count (Concept Prototype)</p>
             <p className="text-base font-bold mt-0.5">
-              5 campus cafes ready for 5–13 min break pickup
+              5 campus cafes ready for 7–16 min prep + walk pickup
             </p>
           </div>
         </div>
@@ -320,7 +328,7 @@ export const StudentHome: React.FC<StudentHomeProps> = ({
         <div className="flex items-end justify-between gap-4">
           <div>
             <p className="text-xs font-medium text-[#78716C]">
-              Zero group coordination · Independent orders
+              Zero group coordination · Independent orders · Simulated campus participation
             </p>
             <h2 className="text-xl font-bold text-[#1C1917] mt-0.5">
               Campus Collective Live Deals
@@ -359,11 +367,11 @@ export const StudentHome: React.FC<StudentHomeProps> = ({
                     {offer.title}
                   </h3>
                   <p className="text-xs text-[#57534E] mt-1">
-                    {offer.itemOrCategory} · Unlock{' '}
+                    Eligible: <strong className="text-[#1C1917]">{offer.itemOrCategory}</strong> · Unlock{' '}
                     <span className="font-semibold text-[#15803D]">
-                      ₹{offer.rewardAmount} off
+                      ₹{offer.rewardAmount} reward
                     </span>{' '}
-                    at {offer.thresholdOrders} campus orders
+                    for all eligible participants at {offer.thresholdOrders} orders
                   </p>
                 </div>
 
