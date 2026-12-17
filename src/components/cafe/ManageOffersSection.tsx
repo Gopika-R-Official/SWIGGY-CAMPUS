@@ -1,0 +1,274 @@
+import React, { useState } from 'react';
+import { Plus, Users } from 'lucide-react';
+import { CollectiveOffer, OfferFundingType } from '../../types';
+
+interface ManageOffersSectionProps {
+  cafeId: string;
+  cafeName: string;
+  offers: CollectiveOffer[];
+  onCreateOffer: (offer: Omit<CollectiveOffer, 'id'>) => void;
+  onToggleOfferActive: (offerId: string) => void;
+}
+
+export const ManageOffersSection: React.FC<ManageOffersSectionProps> = ({
+  cafeId,
+  cafeName,
+  offers,
+  onCreateOffer,
+  onToggleOfferActive,
+}) => {
+  const cafeOffers = offers.filter((o) => o.cafeId === cafeId);
+
+  const [title, setTitle] = useState(`${cafeName} Break Collective`);
+  const [itemOrCategory, setItemOrCategory] = useState('Wraps & Sandwiches');
+  const [originalPrice, setOriginalPrice] = useState(60);
+  const [rewardAmount, setRewardAmount] = useState(10);
+  const [thresholdOrders, setThresholdOrders] = useState(10);
+  const [durationHours, setDurationHours] = useState(3);
+  const [maxDiscountBudget, setMaxDiscountBudget] = useState(1200);
+  const [fundingModel, setFundingModel] = useState<OfferFundingType>('Merchant-funded');
+
+  const offerPrice = Math.max(10, originalPrice - rewardAmount);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim()) return;
+    onCreateOffer({
+      cafeId,
+      title: title.trim(),
+      itemOrCategory: itemOrCategory.trim() || 'Selected Menu Items',
+      originalPrice,
+      offerPrice,
+      rewardAmount,
+      thresholdOrders,
+      currentOrders: 0,
+      expiresAtLabel: `Next ${durationHours} hrs (Demo)`,
+      expiryHoursLeft: durationHours,
+      active: true,
+      completed: false,
+      maxDiscountBudget,
+      fundingModel,
+      terms: `Place an independent order from ${cafeName}. Orders proceed immediately without waiting for other students.`,
+      fallbackTerms: `If ${thresholdOrders} campus orders are not reached before window expiry, standard price (₹${originalPrice}) applies.`,
+    });
+  };
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h2 className="text-xl font-bold text-[#1C1917]">
+          Manage Campus Collective Offers — {cafeName}
+        </h2>
+        <p className="text-xs text-[#57534E]">
+          Sample/demo offer builder. Funding rules and maximum discount budgets are explicitly disclosed.
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Create Offer Form */}
+        <form
+          onSubmit={handleSubmit}
+          className="lg:col-span-7 bg-white border border-[#E8E5DF] rounded-2xl p-6 space-y-4"
+        >
+          <h3 className="text-base font-bold text-[#1C1917]">Create Collective Offer</h3>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-[#1C1917] mb-1">Offer Title</label>
+              <input
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                className="w-full px-3 py-2 text-xs bg-[#FAF9F6] border border-[#E8E5DF] rounded-lg"
+                required
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#1C1917] mb-1">
+                Item or Menu Category
+              </label>
+              <input
+                type="text"
+                value={itemOrCategory}
+                onChange={(e) => setItemOrCategory(e.target.value)}
+                className="w-full px-3 py-2 text-xs bg-[#FAF9F6] border border-[#E8E5DF] rounded-lg"
+                required
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#1C1917] mb-1">
+                Reward Funding Model
+              </label>
+              <select
+                value={fundingModel}
+                onChange={(e) => setFundingModel(e.target.value as OfferFundingType)}
+                className="w-full px-3 py-2 text-xs bg-[#FAF9F6] border border-[#E8E5DF] rounded-lg"
+              >
+                <option value="Merchant-funded">Merchant-funded</option>
+                <option value="Co-funded">Co-funded (Cafe + Platform)</option>
+                <option value="Promotional incentive">Promotional incentive</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#1C1917] mb-1">
+                Base Price (₹)
+              </label>
+              <input
+                type="number"
+                min={20}
+                max={200}
+                value={originalPrice}
+                onChange={(e) => setOriginalPrice(Number(e.target.value))}
+                className="w-full px-3 py-2 text-xs bg-[#FAF9F6] border border-[#E8E5DF] rounded-lg"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#1C1917] mb-1">
+                Reward Discount (₹)
+              </label>
+              <input
+                type="number"
+                min={5}
+                max={50}
+                value={rewardAmount}
+                onChange={(e) => setRewardAmount(Number(e.target.value))}
+                className="w-full px-3 py-2 text-xs bg-[#FAF9F6] border border-[#E8E5DF] rounded-lg"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#1C1917] mb-1">
+                Participation Threshold (Orders)
+              </label>
+              <input
+                type="number"
+                min={3}
+                max={50}
+                value={thresholdOrders}
+                onChange={(e) => setThresholdOrders(Number(e.target.value))}
+                className="w-full px-3 py-2 text-xs bg-[#FAF9F6] border border-[#E8E5DF] rounded-lg"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#1C1917] mb-1">
+                Duration (Hours) & Max Budget (₹)
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="number"
+                  min={1}
+                  max={12}
+                  value={durationHours}
+                  onChange={(e) => setDurationHours(Number(e.target.value))}
+                  className="w-full px-2.5 py-2 text-xs bg-[#FAF9F6] border border-[#E8E5DF] rounded-lg"
+                />
+                <input
+                  type="number"
+                  min={200}
+                  step={100}
+                  value={maxDiscountBudget}
+                  onChange={(e) => setMaxDiscountBudget(Number(e.target.value))}
+                  className="w-full px-2.5 py-2 text-xs bg-[#FAF9F6] border border-[#E8E5DF] rounded-lg"
+                />
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            className="px-5 py-2.5 text-xs font-bold bg-[#FC8019] text-white rounded-xl hover:bg-[#E86F0C] inline-flex items-center gap-1.5"
+          >
+            <Plus className="w-4 h-4" />
+            Launch Collective Offer (Demo)
+          </button>
+        </form>
+
+        {/* Live Student Preview */}
+        <div className="lg:col-span-5 space-y-3">
+          <p className="text-xs font-bold text-[#78716C]">LIVE STUDENT PREVIEW</p>
+          <div className="bg-white border border-[#E8E5DF] rounded-2xl p-5 space-y-4">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-semibold text-[#FC8019]">
+                PERI CAMPUS COLLECTIVE · {cafeName}
+              </span>
+              <span className="text-[#78716C]">Next {durationHours} hrs</span>
+            </div>
+            <div>
+              <h4 className="text-base font-bold text-[#1C1917]">{title}</h4>
+              <p className="text-xs text-[#57534E] mt-1">
+                {itemOrCategory} · Unlock ₹{rewardAmount} off at {thresholdOrders} orders
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              <div className="flex justify-between text-xs">
+                <span className="inline-flex items-center gap-1 font-semibold tabular-nums">
+                  <Users className="w-3.5 h-3.5 text-[#FC8019]" />
+                  0 / {thresholdOrders} orders
+                </span>
+                <span className="text-[#78716C] tabular-nums">
+                  ₹{originalPrice} → ₹{offerPrice}
+                </span>
+              </div>
+              <div className="h-2 rounded-full bg-[#FAF9F6] border border-[#E8E5DF]" />
+            </div>
+            <p className="text-[11px] text-[#78716C] pt-2 border-t border-[#F2EFE9]">
+              Funding: {fundingModel} · Max discount cap: ₹{maxDiscountBudget} (Demo)
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Existing Offers */}
+      <div className="bg-white border border-[#E8E5DF] rounded-2xl p-6 space-y-3">
+        <h3 className="text-base font-bold text-[#1C1917]">
+          Offers for {cafeName} ({cafeOffers.length})
+        </h3>
+        {cafeOffers.length === 0 ? (
+          <p className="text-xs text-[#78716C]">No offers created for this cafe yet.</p>
+        ) : (
+          <div className="divide-y divide-[#F2EFE9]">
+            {cafeOffers.map((offer) => (
+              <div
+                key={offer.id}
+                className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              >
+                <div>
+                  <p className="text-sm font-bold text-[#1C1917]">{offer.title}</p>
+                  <p className="text-xs text-[#57534E] tabular-nums">
+                    {offer.currentOrders}/{offer.thresholdOrders} orders · ₹{offer.rewardAmount} reward · {offer.fundingModel} · Cap ₹{offer.maxDiscountBudget}
+                  </p>
+                </div>
+                <div className="flex items-center gap-3 shrink-0">
+                  <span
+                    className={`text-xs font-semibold ${
+                      offer.completed
+                        ? 'text-[#15803D]'
+                        : offer.active
+                        ? 'text-[#FC8019]'
+                        : 'text-[#78716C]'
+                    }`}
+                  >
+                    {offer.completed ? 'Goal Unlocked' : offer.active ? 'Active' : 'Paused'}
+                  </span>
+                  {!offer.completed && (
+                    <button
+                      onClick={() => onToggleOfferActive(offer.id)}
+                      className="px-3 py-1.5 text-xs font-semibold border border-[#E8E5DF] rounded-lg hover:border-[#1C1917]"
+                    >
+                      {offer.active ? 'Deactivate' : 'Activate'}
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

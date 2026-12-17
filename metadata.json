@@ -1,0 +1,6 @@
+{
+  "name": "Swiggy Campus",
+  "description": "Making Every College Break Count — Schedule-aware food planning, SmartPick recommendations, and Campus Collective rewards for college campuses.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
