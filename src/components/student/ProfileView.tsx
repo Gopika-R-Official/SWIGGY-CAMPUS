@@ -145,9 +145,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 className="w-full px-3.5 py-2.5 text-sm bg-[#FAF9F6] border border-[#E8E5DF] rounded-xl"
               >
                 <option value="under-50">₹0–₹50</option>
-                <option value="50-70">Above ₹50–₹70</option>
-                <option value="70-100">Above ₹70–₹100</option>
-                <option value="100-150">Above ₹100–₹150</option>
+                <option value="50-70">₹51–₹70</option>
+                <option value="70-100">₹71–₹100</option>
+                <option value="100-150">₹101–₹150</option>
               </select>
             </div>
           </div>

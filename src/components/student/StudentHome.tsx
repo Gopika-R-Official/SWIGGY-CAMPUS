@@ -279,13 +279,15 @@ export const StudentHome: React.FC<StudentHomeProps> = ({
             <div>
               <p className="text-xs text-[#78716C]">Available Time</p>
               <p className="text-lg sm:text-xl font-bold text-[#1C1917] tabular-nums mt-0.5">
-                {breakSummary.breakDurationMinutes} mins
+                {breakSummary.upcomingBreak ? `${breakSummary.breakDurationMinutes} mins` : '—'}
               </p>
             </div>
             <div>
               <p className="text-xs text-[#78716C]">Countdown</p>
               <p className="text-lg sm:text-xl font-bold text-[#FC8019] tabular-nums mt-0.5">
-                {displayMins}m {displaySecs.toString().padStart(2, '0')}s
+                {breakSummary.upcomingBreak
+                  ? `${displayMins}m ${displaySecs.toString().padStart(2, '0')}s`
+                  : '—'}
               </p>
             </div>
           </div>

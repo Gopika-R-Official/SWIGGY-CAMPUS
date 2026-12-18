@@ -22,9 +22,9 @@ interface SmartPickViewProps {
 
 const BUDGET_OPTIONS: Array<{ value: BudgetTier; label: string }> = [
   { value: 'under-50', label: '₹0–₹50' },
-  { value: '50-70', label: 'Above ₹50–₹70' },
-  { value: '70-100', label: 'Above ₹70–₹100' },
-  { value: '100-150', label: 'Above ₹100–₹150' },
+  { value: '50-70', label: '₹51–₹70' },
+  { value: '70-100', label: '₹71–₹100' },
+  { value: '100-150', label: '₹101–₹150' },
 ];
 
 const BREAK_OPTIONS: BreakDurationOption[] = [10, 15, 20, 30, 45];
@@ -200,7 +200,7 @@ export const SmartPickView: React.FC<SmartPickViewProps> = ({
               onClick={() => setFilter({ ...filter, budget: '70-100' })}
               className="px-4 py-2 text-xs font-semibold border border-[#E8E5DF] bg-[#FAF9F6] text-[#1C1917] rounded-lg"
             >
-              Try Above ₹70–₹100
+              Try ₹71–₹100
             </button>
             <button
               onClick={() => setFilter({ ...filter, preference: 'Anything' })}

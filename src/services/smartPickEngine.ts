@@ -47,11 +47,11 @@ export function getBudgetLabel(budget: BudgetTier): string {
     case 'under-50':
       return '₹0–₹50';
     case '50-70':
-      return 'Above ₹50–₹70';
+      return '₹51–₹70';
     case '70-100':
-      return 'Above ₹70–₹100';
+      return '₹71–₹100';
     case '100-150':
-      return 'Above ₹100–₹150';
+      return '₹101–₹150';
   }
 }
 
@@ -129,7 +129,7 @@ export function runSmartPickEngine(
       suggestions.push('Try extending your break window to 20 or 30 minutes');
       suggestions.push('Order ahead before your lecture ends so prep finishes by break time');
     } else {
-      suggestions.push('Try switching budget range (e.g. ₹0–₹50 or Above ₹50–₹70)');
+      suggestions.push('Try switching budget range (e.g. ₹0–₹50 or ₹51–₹70)');
       suggestions.push('Set food preference to Anything to include quick snacks and beverages');
     }
 

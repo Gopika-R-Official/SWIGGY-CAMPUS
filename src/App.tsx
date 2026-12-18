@@ -1129,7 +1129,7 @@ export default function App() {
       {toastMessage && (
         <div
           role="status"
-          className="fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl bg-[#1C1917] text-white text-xs font-semibold shadow-lg"
+          className="fixed top-20 right-5 z-[60] pointer-events-none px-4 py-3 rounded-xl bg-[#1C1917] text-white text-xs font-semibold shadow-lg max-w-xs sm:max-w-sm"
         >
           {toastMessage}
         </div>

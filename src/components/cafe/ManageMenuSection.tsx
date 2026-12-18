@@ -16,9 +16,15 @@ interface ManageMenuSectionProps {
 
 const IMAGE_PRESETS = [
   { label: 'Sandwich Photo', value: FOOD_IMAGES.sandwich },
-  { label: 'Roll / Wrap Photo', value: FOOD_IMAGES.roll },
+  { label: 'Veg Roll Photo', value: FOOD_IMAGES.roll },
+  { label: 'Paneer Wrap Photo', value: FOOD_IMAGES.paneerWrap },
+  { label: 'Chicken Roll Photo', value: FOOD_IMAGES.chickenRoll },
+  { label: 'Corn Cheese Melt Photo', value: FOOD_IMAGES.cornMelt },
   { label: 'Samosa / Snack Photo', value: FOOD_IMAGES.samosa },
   { label: 'Mini Meals Photo', value: FOOD_IMAGES.meals },
+  { label: 'Idli Combo Photo', value: FOOD_IMAGES.idliCombo },
+  { label: 'Lemon Juice Photo', value: FOOD_IMAGES.lemonJuice },
+  { label: 'Cold Coffee Photo', value: FOOD_IMAGES.coldCoffee },
   { label: 'Bowl / Juice Photo', value: FOOD_IMAGES.bowlJuice },
   { label: 'Cafe Counter Photo', value: FOOD_IMAGES.hero },
 ];
